@@ -1,6 +1,6 @@
 import { formatDateIN } from "@medstar/core";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { LiveOnly, PageHeader } from "@/components/ui";
 import { RecallForm, RecallImpact } from "./forms";
 
@@ -9,8 +9,8 @@ export const metadata = { title: "Recalls · MedStar" };
 export default async function RecallsPage() {
   const ctx = await requireArea("/inventory");
   if (ctx.mode === "demo") return <div className="mx-auto max-w-5xl p-6"><PageHeader title="Recalls & NSQ alerts" /><LiveOnly what="Recalls" /></div>;
-  const sb = await supabaseServer();
-  const { data } = await sb.from("recalls").select("id, product_name, manufacturer, batch_no, reason, source, created_at, org_id").order("created_at", { ascending: false }).limit(50);
+  const api = await serverApi();
+  const { data } = await api.get("/v1/recalls");
   const canAct = ["owner", "admin", "pharmacist"].includes(ctx.org.role);
   const canRelease = ["owner", "admin"].includes(ctx.org.role);
   return (

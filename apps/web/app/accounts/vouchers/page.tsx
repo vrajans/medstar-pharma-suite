@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { formatDateIN, formatINR, VOUCHER_LABEL, type VoucherKind } from "@medstar/core";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { LiveOnly, PageHeader, thCls } from "@/components/ui";
 import { AccountsNav, RangeForm, readRange } from "@/components/books";
 import { ExportButtons } from "@/components/ExportButtons";
@@ -15,11 +15,8 @@ export default async function VouchersPage({ searchParams }: { searchParams: Pro
   const { from, to } = readRange(sp);
   const canPost = ["owner", "admin", "accountant"].includes(ctx.org.role);
   if (ctx.mode === "demo") return <div className="mx-auto max-w-6xl p-6"><PageHeader title="Vouchers" /><AccountsNav active="/accounts/vouchers" /><LiveOnly what="Vouchers" /></div>;
-  const sb = await supabaseServer();
-  let q = sb.from("vouchers").select("id, voucher_no, voucher_date, kind, narration, reference, amount_paise, status, reversal_of, reverse_reason, attachment_path, store_id")
-    .eq("org_id", ctx.org.orgId).gte("voucher_date", from).lte("voucher_date", to).order("voucher_date", { ascending: false }).order("created_at", { ascending: false }).limit(1000);
-  if (sp.kind) q = q.eq("kind", sp.kind);
-  const { data, error } = await q;
+  const api = await serverApi();
+  const { data, error } = await api.get(`/v1/orgs/${ctx.org.orgId}/vouchers`, { from, to, kind: sp.kind });
   const rows = data ?? [];
   const exportRows = rows.map((v) => ({ date: formatDateIN(v.voucher_date), voucher_no: v.voucher_no, type: VOUCHER_LABEL[v.kind as VoucherKind], narration: v.narration,
     reference: v.reference, amount: Number(v.amount_paise) / 100, status: v.status }));

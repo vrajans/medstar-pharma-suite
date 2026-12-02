@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { formatDateIN, formatINR, fyStart, GROUP_LABEL, type LedgerGroup } from "@medstar/core";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { LiveOnly, PageHeader, thCls } from "@/components/ui";
 import { AccountsNav, Bal, RangeForm, istToday } from "@/components/books";
 import { ExportButtons } from "@/components/ExportButtons";
@@ -17,8 +17,8 @@ export default async function TrialBalancePage({ searchParams }: { searchParams:
   const from = sp.from ?? fyStart(to);
   const scope = sp.scope === "store" ? "store" : "org";
   if (ctx.mode === "demo") return <div className="mx-auto max-w-6xl p-6"><PageHeader title="Trial balance" /><AccountsNav active="/accounts/trial-balance" /><LiveOnly what="Trial balance" /></div>;
-  const sb = await supabaseServer();
-  const { data, error } = await sb.rpc("trial_balance", { p_org: ctx.org.orgId, p_from: from, p_to: to, p_store: scope === "store" ? ctx.store.id : null });
+  const api = await serverApi();
+  const { data, error } = await api.get(`/v1/orgs/${ctx.org.orgId}/trial-balance`, { from, to, storeId: scope === "store" ? ctx.store.id : undefined });
   const rows = (data ?? []) as Row[];
   const sum = (k: "opening" | "debit" | "credit" | "closing") => rows.reduce((s, r) => s + Number(r[k]), 0);
   const drTotal = rows.reduce((s, r) => s + Math.max(0, Number(r.closing)), 0);

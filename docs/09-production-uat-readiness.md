@@ -1,7 +1,11 @@
 # Production & UAT Readiness — First Pilot Pharmacy
 
+> **Hosting superseded (2-Dec-2026):** the Vercel + Supabase layout below is replaced by Azure Central India (ADR-010, docs/13-hosting-runbook.md). The readiness checks themselves still apply.
+
 Owners: `cto` (architecture, environments), `security-privacy` (CSO), `devops-engineer`, `customer-success`, `qa-lead`
 Status: draft v1 · 18-Nov-2026 · Track items with ☐ / ☑
+
+> **Superseded for hosting (Sprint 7, 23-Nov-2026):** the app no longer uses Supabase Auth, Storage, Realtime or the Data API, and no longer needs Vercel. Architecture: ADR-009 in docs/01; hosting: docs/13. The checklists below still apply where they are about data, people and process.
 
 > The CTO and CSO reviews below were written by Claude, following the `cto` and `security-privacy` agent briefs. Run those agents in Claude Code for an independent second review before sign-off.
 

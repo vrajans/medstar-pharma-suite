@@ -13,3 +13,4 @@ export * from "./returns";
 export * from "./accounting";
 export * from "./gstReturns";
 export * from "./tally";
+export * from "./counter";

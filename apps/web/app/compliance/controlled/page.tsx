@@ -1,6 +1,6 @@
 import { formatDateIN } from "@medstar/core";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { LiveOnly, PageHeader, thCls } from "@/components/ui";
 import { ExportButtons } from "@/components/ExportButtons";
 
@@ -14,8 +14,8 @@ export default async function ControlledPage({ searchParams }: { searchParams: P
   const to = sp.to ?? new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
   const from = sp.from ?? to.slice(0, 8) + "01";
   if (ctx.mode === "demo") return <div className="mx-auto max-w-6xl p-6"><PageHeader title="Controlled-drug reconciliation" /><LiveOnly what="Stock reconciliation" /></div>;
-  const sb = await supabaseServer();
-  const { data, error } = await sb.rpc("controlled_stock_summary", { p_store: ctx.store.id, p_from: from, p_to: to });
+  const api = await serverApi();
+  const { data, error } = await api.get(`/v1/stores/${ctx.store.id}/controlled-stock`, { from, to });
   const rows = (data ?? []) as Row[];
   const exportRows = rows.map((r) => ({ product: r.product, schedule: r.schedule, unit: r.unit, opening: r.opening, received: r.received, sold: r.sold,
     customer_returns: r.customer_returns, returned_to_supplier: r.returned_to_supplier, adjusted: r.adjusted, closing: r.closing, register_net: r.register_qty }));

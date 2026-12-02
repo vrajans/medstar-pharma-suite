@@ -1,8 +1,8 @@
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { ROLE_LABEL, type Role } from "@/lib/types";
 import { formatDateIN } from "@medstar/core";
-import { InviteForm, LicenceForm, MemberToggle, PharmacistForm } from "./forms";
+import { AddStoreForm, InviteForm, LicenceForm, MemberToggle, PharmacistForm } from "./forms";
 
 export const metadata = { title: "Settings · MedStar" };
 
@@ -18,17 +18,17 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   let pharmacists: Array<{ id: string; name: string; council: string; reg_no: string; reg_valid_to: string | null }> = [];
   let licences: Array<{ id: string; store_id: string; kind: string; number: string; valid_to: string | null }> = [];
   if (ctx.mode === "live") {
-    const sb = await supabaseServer();
+    const api = await serverApi();
     const [m, i, p, l] = await Promise.all([
-      sb.from("memberships").select("user_id, role, active, store_ids, max_discount_pct").eq("org_id", org.orgId),
-      sb.from("invitations").select("id, email, role, accepted_by, accepted_at, revoked, expires_at, token").eq("org_id", org.orgId).order("created_at", { ascending: false }),
-      sb.from("pharmacists").select("id, name, council, reg_no, reg_valid_to").eq("org_id", org.orgId).order("name"),
-      sb.from("licences").select("id, store_id, kind, number, valid_to").eq("org_id", org.orgId).order("valid_to"),
+      api.get(`/v1/orgs/${org.orgId}/members`),
+      api.get(`/v1/orgs/${org.orgId}/invitations`),
+      api.get(`/v1/orgs/${org.orgId}/pharmacists`),
+      api.get(`/v1/orgs/${org.orgId}/licences`),
     ]);
     members = (m.data ?? []) as Member[]; invites = (i.data ?? []) as Invite[];
     pharmacists = p.data ?? []; licences = l.data ?? [];
   }
-  const emailOf = (uid: string) => invites.find((x) => x.accepted_by === uid)?.email ?? (uid === ctx.userId ? ctx.email : uid.slice(0, 8) + "…");
+  const emailOf = (uid: string) => (members.find((x) => x.user_id === uid) as (Member & { email?: string | null }) | undefined)?.email ?? invites.find((x) => x.accepted_by === uid)?.email ?? (uid === ctx.userId ? ctx.email : uid.slice(0, 8) + "…");
   const storeName = (id: string) => org.stores.find((s) => s.id === id)?.code ?? "—";
   const today = new Date().toISOString().slice(0, 10);
 
@@ -40,7 +40,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           Your pharmacy is set up. Before billing prescription medicines: add your drug licences, register at least one pharmacist (with a PIN), then invite your staff.
         </div>
       )}
-      {ctx.mode === "demo" && <p className="text-sm text-muted">Demo mode — forms are disabled until Supabase is configured.</p>}
+      {ctx.mode === "demo" && <p className="text-sm text-muted">Demo mode — forms are disabled until the API is configured (API_URL).</p>}
 
       <section className="rounded-lg border border-line bg-surface p-4">
         <h2 className="mb-2 font-semibold">Stores</h2>
@@ -51,6 +51,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               <td>{s.gstScheme}</td><td>{s.pharmacistPresence === "hard" ? "Block Rx sale if none on duty" : "Warn only"}</td></tr>))}
           </tbody>
         </table>
+        {["owner", "admin"].includes(org.role) && org.stores[0] && (
+          <AddStoreForm orgId={org.orgId} existingCodes={org.stores.map((s) => s.code)} disabled={ctx.mode === "demo"}
+            defaults={{ stateCode: org.stores[0].stateCode, gstin: org.stores[0].gstin ?? null, gstScheme: org.stores[0].gstScheme }} />
+        )}
       </section>
 
       <section className="rounded-lg border border-line bg-surface p-4">

@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { supabaseBrowser } from "@/lib/supabase";
+import { api } from "@/lib/api";
 
 export function ReverseVoucher({ id, no }: { id: string; no: string }) {
   const router = useRouter();
@@ -12,7 +12,7 @@ export function ReverseVoucher({ id, no }: { id: string; no: string }) {
   return (
     <form className="flex flex-wrap items-center gap-1" onSubmit={async (e) => {
       e.preventDefault(); setErr(null);
-      const { error } = await supabaseBrowser()!.rpc("reverse_voucher", { p_voucher: id, p_reason: reason, p_date: null });
+      const { error } = await api.post(`/v1/vouchers/${id}/reverse`, { reason });
       if (error) { setErr(error.message); return; }
       setOpen(false); router.refresh();
     }}>
@@ -28,9 +28,10 @@ export function ViewAttachment({ path }: { path: string }) {
   const [err, setErr] = useState(false);
   return (
     <button className="text-xs text-brand-700 underline" onClick={async () => {
-      const { data, error } = await supabaseBrowser()!.storage.from("documents").createSignedUrl(path, 120);
-      if (error || !data) { setErr(true); return; }
-      window.open(data.signedUrl, "_blank", "noopener");
+      const tab = window.open("about:blank", "_blank"); // open synchronously so popup blockers allow it
+      const { data, error } = await api.post<{ url: string }>("/v1/files/link", { bucket: "documents", path });
+      if (error || !data) { tab?.close(); setErr(true); return; }
+      if (tab) { tab.opener = null; tab.location.href = api.href(data.url); } else window.location.href = api.href(data.url);
     }}>{err ? "unavailable" : "bill"}</button>
   );
 }

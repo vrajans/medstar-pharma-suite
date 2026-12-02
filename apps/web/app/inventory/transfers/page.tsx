@@ -1,7 +1,7 @@
 import { formatINR } from "@medstar/core";
 import type { DrugSchedule } from "@medstar/core";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { LiveOnly, PageHeader } from "@/components/ui";
 import { CancelTransfer, NewTransfer, ReceiveTransfer, ReprintChallan, type BatchOpt, type Branch } from "./forms";
 
@@ -18,14 +18,12 @@ export default async function TransfersPage() {
   const ctx = await requireArea("/inventory");
   const canMove = ["owner", "admin", "pharmacist", "purchase"].includes(ctx.org.role);
   if (ctx.mode === "demo") return <div className="mx-auto max-w-6xl p-6"><PageHeader title="Branch transfers" /><LiveOnly what="Branch transfers" /></div>;
-  const sb = await supabaseServer();
+  const api = await serverApi();
   const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
   const [stores, batches, transfers] = await Promise.all([
-    sb.from("stores").select("id, code, name, gstin, address").eq("org_id", ctx.org.orgId).order("code"),
-    sb.from("batches").select("id, batch_no, expiry, qty_on_hand, pack_mrp_paise, products(name, schedule, units_per_pack, pack_label, base_unit_label)")
-      .eq("store_id", ctx.store.id).eq("status", "active").gt("qty_on_hand", 0).gte("expiry", today).order("expiry").limit(3000),
-    sb.from("stock_transfers").select("id, transfer_no, status, note, value_paise, created_at, received_at, receive_note, cancel_reason, from_store_id, to_store_id, stock_transfer_lines(id, qty_base, received_qty, batch_no, expiry, pack_mrp_paise, products(name, schedule, base_unit_label))")
-      .or(`from_store_id.eq.${ctx.store.id},to_store_id.eq.${ctx.store.id}`).order("created_at", { ascending: false }).limit(100),
+    api.get(`/v1/orgs/${ctx.org.orgId}/stores`),
+    api.get(`/v1/stores/${ctx.store.id}/transferable-batches`),
+    api.get(`/v1/stores/${ctx.store.id}/transfers`),
   ]);
   const branches = (stores.data ?? []) as Branch[];
   const byId = new Map(branches.map((b) => [b.id, b]));

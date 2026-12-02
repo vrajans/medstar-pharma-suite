@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { formatINR, parseStockRow, type StockImportRow } from "@medstar/core";
 import { CsvImport, type ServerCheck } from "@/components/CsvImport";
-import { supabaseBrowser } from "@/lib/supabase";
+import { api } from "@/lib/api";
 import { inputCls } from "@/components/ui";
 
 interface P { id: string; name: string; units_per_pack: number; product_barcodes: Array<{ barcode: string }> }
@@ -22,10 +22,9 @@ export function OpeningStockImport({ orgId, storeId }: { orgId: string; storeId:
   useEffect(() => {
     void (async () => {
       const all: P[] = [];
-      for (let from = 0; ; from += 1000) { // page through the full master
-        const { data } = await supabaseBrowser()!.from("products").select("id, name, units_per_pack, product_barcodes(barcode)").eq("org_id", orgId).range(from, from + 999);
+      {
+        const { data } = await api.get(`/v1/orgs/${orgId}/products/codes`, undefined, { timeoutMs: 60_000 });
         all.push(...((data ?? []) as P[]));
-        if (!data || data.length < 1000) break;
       }
       setProducts(all);
     })();
@@ -47,11 +46,11 @@ export function OpeningStockImport({ orgId, storeId }: { orgId: string; storeId:
   };
 
   const call = async (rows: Row[], dry: boolean): Promise<ServerCheck> => {
-    const { data, error } = await supabaseBrowser()!.rpc("post_opening_stock", { p: {
+    const { data, error } = await api.post<any>("/v1/opening-stock", { p: { // eslint-disable-line @typescript-eslint/no-explicit-any
       idempotencyKey: key, storeId, asOf, dryRun: dry,
       rows: rows.map((r) => ({ productId: r.productId, batchNo: r.batchNo, expiry: r.expiry, packMrpPaise: r.packMrpPaise, packCostPaise: r.packCostPaise, qtyBase: r.qtyBase })),
-    } });
-    if (error) throw error;
+        } }, { timeoutMs: 120_000 });
+    if (error) throw new Error(error.message);
     if (data.duplicate) return { errors: [], summary: "This file was already imported." };
     return { ...data, summary: `${dry ? "Will load" : "Loaded"} ${data.rows} batch line(s) worth ${formatINR(Number(data.valuePaise))} at cost${dry ? "" : " — posted to Inventory / Opening balances"}` };
   };

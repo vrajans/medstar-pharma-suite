@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatINR, isValidGstin, rupeesToPaise } from "@medstar/core";
-import { supabaseBrowser } from "@/lib/supabase";
+import { api } from "@/lib/api";
 import { inputCls } from "@/components/ui";
 
 export function CustomerForm({ orgId, onCreated, compact }: { orgId: string; onCreated?: (c: { id: string; name: string | null; phone: string }) => void; compact?: boolean }) {
@@ -16,14 +16,12 @@ export function CustomerForm({ orgId, onCreated, compact }: { orgId: string; onC
       if (!/^[0-9]{10}$/.test(f.phone)) { setMsg({ ok: false, text: "Mobile must be 10 digits" }); return; }
       if (f.gstin && !isValidGstin(f.gstin)) { setMsg({ ok: false, text: "GSTIN is not valid" }); return; }
       if (!f.consent) { setMsg({ ok: false, text: "Confirm the customer was shown the privacy notice" }); return; }
-      const sb = supabaseBrowser()!;
-      const { data, error } = await sb.from("customers").insert({ org_id: orgId, name: f.name.trim() || null, phone: f.phone, address: f.address.trim() || null, gstin: f.gstin || null })
-        .select("id, name, phone").single();
+      const { data, error } = await api.post(`/v1/orgs/${orgId}/customers`, { name: f.name.trim() || null, phone: f.phone, address: f.address.trim() || null, gstin: f.gstin || null });
       if (error) { setMsg({ ok: false, text: error.code === "23505" ? "A customer with this mobile already exists" : error.message }); return; }
-      await sb.from("consents").insert({ org_id: orgId, customer_id: data.id, purpose: "service", notice_version: "2026-11", granted: true, channel: "counter" });
+      
       setF({ name: "", phone: "", address: "", gstin: "", consent: false });
       setMsg({ ok: true, text: "Customer added" });
-      onCreated?.(data);
+      onCreated?.(data as unknown as { id: string; name: string | null; phone: string });
       router.refresh();
     }}>
       <label>Mobile<input required inputMode="numeric" maxLength={10} className={inputCls} value={f.phone} onChange={set("phone")} /></label>
@@ -48,7 +46,7 @@ export function CreditLimitEdit({ customerId, limitPaise }: { customerId: string
       {v !== String(limitPaise / 100) && <button className="text-xs text-brand-700 underline" onClick={async () => {
         setState("saving");
         let paise: number; try { paise = rupeesToPaise(v || "0"); } catch { setState("err"); return; }
-        const { error } = await supabaseBrowser()!.from("customers").update({ credit_limit_paise: paise }).eq("id", customerId);
+        const { error } = await api.patch(`/v1/customers/${customerId}`, { creditLimitPaise: paise });
         setState(error ? "err" : "idle"); if (!error) router.refresh();
       }}>{state === "saving" ? "…" : "Save"}</button>}
       {state === "err" && <span className="text-xs text-danger">failed</span>}
@@ -68,7 +66,7 @@ export function CustomerReceipt({ storeId, customerId, outstandingPaise }: { sto
     <form className="flex flex-wrap items-center gap-1" onSubmit={async (e) => {
       e.preventDefault(); setErr(null);
       let paise: number; try { paise = rupeesToPaise(amount); } catch { setErr("Enter an amount"); return; }
-      const { error } = await supabaseBrowser()!.rpc("post_customer_receipt", { p: { idempotencyKey: key, storeId, customerId, amountPaise: paise, mode } });
+      const { error } = await api.post("/v1/customer-receipts", { p: { idempotencyKey: key, storeId, customerId, amountPaise: paise, mode } });
       if (error) { setErr(error.message); return; }
       setOpen(false); setAmount(""); setKey(crypto.randomUUID()); router.refresh();
     }}>

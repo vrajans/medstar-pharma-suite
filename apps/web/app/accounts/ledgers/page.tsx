@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { GROUP_LABEL, type LedgerGroup } from "@medstar/core";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { LiveOnly, PageHeader, thCls } from "@/components/ui";
 import { AccountsNav } from "@/components/books";
 import { AddLedger, EditLedger } from "./forms";
@@ -15,8 +15,8 @@ export default async function LedgersPage() {
   const ctx = await requireArea("/accounts");
   const canEdit = ["owner", "admin", "accountant"].includes(ctx.org.role);
   if (ctx.mode === "demo") return <div className="mx-auto max-w-6xl p-6"><PageHeader title="Chart of accounts" /><AccountsNav active="/accounts/ledgers" /><LiveOnly what="Chart of accounts" /></div>;
-  const sb = await supabaseServer();
-  const { data, error } = await sb.from("accounts").select("id, code, name, type, grp, is_system, active").eq("org_id", ctx.org.orgId).order("name");
+  const api = await serverApi();
+  const { data, error } = await api.get(`/v1/orgs/${ctx.org.orgId}/accounts`);
   const rows = data ?? [];
 
   return (

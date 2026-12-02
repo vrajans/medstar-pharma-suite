@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { formatINR } from "@medstar/core";
-import { supabaseBrowser } from "@/lib/supabase";
+import { api } from "@/lib/api";
 import { CustomerForm } from "@/app/customers/forms";
 import { DoctorForm, type DoctorRow } from "@/app/doctors/DoctorForm";
 
@@ -21,12 +21,10 @@ export function CustomerDialog({ orgId, onPick, onClose }: { orgId: string; onPi
     if (s.length < 3) { setRows([]); return; }
     let cancelled = false;
     const t = setTimeout(async () => {
-      const { data } = await supabaseBrowser()!.from("v_customer_balances").select("customer_id, name, phone, credit_limit_paise, outstanding_paise")
-        .eq("org_id", orgId).eq("is_active", true).or(`phone.ilike.%${s}%,name.ilike.%${s}%`).limit(8);
-      type BalRow = { customer_id: string; name: string | null; phone: string; credit_limit_paise: number; outstanding_paise: number };
+      const { data } = await api.get(`/v1/orgs/${orgId}/customers`, { q: s, active: "true", withAddress: "true", limit: 8 });
+      type BalRow = { customer_id: string; name: string | null; phone: string; credit_limit_paise: number; outstanding_paise: number; address: string | null };
       const bal = (data ?? []) as BalRow[];
-      const ids = bal.map((d) => d.customer_id);
-      const addr = ids.length ? ((await supabaseBrowser()!.from("customers").select("id, address").in("id", ids)).data ?? []) as Array<{ id: string; address: string | null }> : [];
+      const addr = bal.map((d) => ({ id: d.customer_id, address: d.address }));
       if (!cancelled) setRows(bal.map((d) => ({
         id: d.customer_id, name: d.name, phone: d.phone, address: addr.find((a) => a.id === d.customer_id)?.address ?? null,
         creditLimitPaise: Number(d.credit_limit_paise), outstandingPaise: Number(d.outstanding_paise),
@@ -76,8 +74,7 @@ export function DoctorLookup({ orgId, onPick }: { orgId: string; onPick: (d: Doc
     if (s.length < 2) { setRows([]); return; }
     let cancelled = false;
     const t = setTimeout(async () => {
-      const { data } = await supabaseBrowser()!.from("doctors").select("id, name, reg_no, address, qualification").eq("org_id", orgId)
-        .or(`name.ilike.%${s}%,reg_no.ilike.%${s}%`).limit(6);
+      const { data } = await api.get(`/v1/orgs/${orgId}/doctors`, { q: s, limit: 6 });
       if (!cancelled) setRows((data ?? []) as DoctorRow[]);
     }, 200);
     return () => { cancelled = true; clearTimeout(t); };

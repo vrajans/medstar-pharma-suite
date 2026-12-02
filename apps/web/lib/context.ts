@@ -1,8 +1,8 @@
 import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
-import { DEMO_MODE } from "./supabase";
-import { supabaseServer } from "./supabase-server";
+import { serverApi } from "./api-server";
+import { DEMO_MODE } from "./env";
 import { DEMO_PHARMACIST, DEMO_STORE } from "./demo-data";
 import type { AppCtx, OrgCtx } from "./types";
 
@@ -23,12 +23,11 @@ export const getAppContext = cache(async (): Promise<AppCtx> => {
   if (DEMO_MODE) {
     return { mode: "demo", userId: null, email: "demo@medstar.local", orgs: [DEMO_CTX], org: DEMO_CTX, store: DEMO_CTX.stores[0]! };
   }
-  const sb = await supabaseServer();
-  const { data: { user } } = await sb.auth.getUser();
-  if (!user) return { mode: "live", userId: null, email: null, orgs: [], org: null, store: null };
-
-  const { data, error } = await sb.rpc("my_context");
+  const api = await serverApi();
+  const { data, error } = await api.get<{ user: { id: string; email: string }; orgs: OrgCtx[] }>("/v1/me");
+  if (error?.status === 401) return { mode: "live", userId: null, email: null, orgs: [], org: null, store: null };
   if (error) throw new Error(`Could not load your account: ${error.message}`);
+  const user = data.user;
   const orgs = ((data?.orgs ?? []) as OrgCtx[]).map((o) => ({ ...o, maxDiscountPct: Number(o.maxDiscountPct) }));
 
   const wanted = (await cookies()).get(STORE_COOKIE)?.value;

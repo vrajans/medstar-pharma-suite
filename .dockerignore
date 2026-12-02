@@ -1,0 +1,13 @@
+**/node_modules
+**/.next
+**/dist
+**/.turbo
+**/*.tsbuildinfo
+.git
+.env*
+!.env.example
+**/.env*
+qa
+data
+apps/api/data
+*.log

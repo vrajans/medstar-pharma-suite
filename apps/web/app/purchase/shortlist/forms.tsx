@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatINR } from "@medstar/core";
-import { supabaseBrowser } from "@/lib/supabase";
+import { api } from "@/lib/api";
 import { escapeHtml as e, printHtml } from "@/lib/print";
 
 export interface Suggestion {
@@ -57,7 +57,7 @@ export function ShortList({ storeId, suggestions, suppliers, store, orgName }: {
     const lines = items.filter((s) => picked[s.productId]?.on && (picked[s.productId]?.packs ?? 0) > 0);
     if (!lines.length) return;
     setBusy(true); setMsg(null);
-    const { data, error } = await supabaseBrowser()!.rpc("create_purchase_order", { p: {
+    const { data, error } = await api.post("/v1/purchase-orders", { p: {
       idempotencyKey: crypto.randomUUID(), storeId, distributorId: supplierId,
       lines: lines.map((s) => ({ productId: s.productId, qtyPacks: picked[s.productId]!.packs, expectedRatePaise: s.lastRatePaise })),
     } });
@@ -110,7 +110,7 @@ export function PoActions({ id, po, phone }: { id: string; po: PoPrint; phone: s
   const router = useRouter();
   const [err, setErr] = useState<string | null>(null);
   const set = async (status: "received" | "cancelled") => {
-    const { error } = await supabaseBrowser()!.rpc("set_purchase_order_status", { p_po: id, p_status: status });
+    const { error } = await api.post(`/v1/purchase-orders/${id}/status`, { status });
     if (error) setErr(error.message); else router.refresh();
   };
   return (

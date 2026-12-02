@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import type { VoucherKind } from "@medstar/core";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { LiveOnly, PageHeader } from "@/components/ui";
 import { AccountsNav } from "@/components/books";
 import { VoucherForm, type LedgerOpt } from "../VoucherForm";
@@ -14,12 +14,9 @@ export default async function NewVoucherPage({ searchParams }: { searchParams: P
   const { kind } = await searchParams;
   const k = (["payment", "receipt", "contra", "journal", "expense"].includes(kind ?? "") ? kind : "expense") as VoucherKind;
   if (ctx.mode === "demo") return <div className="mx-auto max-w-5xl p-6"><PageHeader title="New voucher" /><AccountsNav active="/accounts/vouchers" /><LiveOnly what="Vouchers" /></div>;
-  const sb = await supabaseServer();
-  const [acc, cust, dist] = await Promise.all([
-    sb.from("accounts").select("id, code, name, grp").eq("org_id", ctx.org.orgId).eq("active", true).order("name"),
-    sb.from("customers").select("id, name, phone").eq("org_id", ctx.org.orgId).order("name").limit(3000),
-    sb.from("distributors").select("id, name").eq("org_id", ctx.org.orgId).order("name"),
-  ]);
+  const api = await serverApi();
+  const [acc, pp] = await Promise.all([api.get(`/v1/orgs/${ctx.org.orgId}/accounts`, { active: "true" }), api.get(`/v1/orgs/${ctx.org.orgId}/parties`)]);
+  const cust = { data: (pp.data?.customers ?? []) as Array<{ id: string; name: string | null; phone: string }> }, dist = { data: (pp.data?.distributors ?? []) as Array<{ id: string; name: string }> };
   return (
     <div className="mx-auto max-w-5xl p-6">
       <PageHeader title="New voucher" sub={`${ctx.store.code} · posts straight to the books; mistakes are corrected by reversal, not edits`} />

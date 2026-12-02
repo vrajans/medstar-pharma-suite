@@ -1,6 +1,6 @@
 import { formatDateIN, formatINR } from "@medstar/core";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { ButtonLink, LiveOnly, PageHeader, thCls } from "@/components/ui";
 import { CustomerForm, CustomerReceipt, CreditLimitEdit } from "./forms";
 
@@ -10,11 +10,8 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   const ctx = await requireArea("/customers");
   const sp = await searchParams;
   if (ctx.mode === "demo") return <div className="mx-auto max-w-6xl p-6"><PageHeader title="Customers" /><LiveOnly what="Customer accounts" /></div>;
-  const sb = await supabaseServer();
-  let q = sb.from("v_customer_balances").select("*").eq("org_id", ctx.org.orgId).order("outstanding_paise", { ascending: false }).limit(300);
-  if (sp.q) { const s = sp.q.replace(/[%,()]/g, ""); q = q.or(`name.ilike.%${s}%,phone.ilike.%${s}%`); }
-  if (sp.due) q = q.gt("outstanding_paise", 0);
-  const { data } = await q;
+  const api = await serverApi();
+  const { data } = await api.get(`/v1/orgs/${ctx.org.orgId}/customers`, { q: sp.q, due: sp.due ? "true" : undefined });
   const rows = data ?? [];
   const total = rows.reduce((s, r) => s + Number(r.outstanding_paise), 0);
   const canLimit = ["owner", "admin"].includes(ctx.org.role);
@@ -22,6 +19,8 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   return (
     <div className="mx-auto max-w-6xl space-y-4 p-6">
       <PageHeader title="Customers" sub={`Credit (udhaar) outstanding: ${formatINR(total)}`}>
+        <ButtonLink href="/customers/refills">Refill reminders</ButtonLink>
+        <ButtonLink href="/customers/requests">Requests</ButtonLink>
         <ButtonLink href="/doctors">Doctors</ButtonLink>
       </PageHeader>
       <form className="flex flex-wrap items-center gap-2 text-sm">

@@ -8,3 +8,6 @@ supabase/.temp
 *.tsbuildinfo
 next-env.d.ts
 supabase/.branches
+apps/api/dist
+apps/api/data
+data/

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatINR, type DrugSchedule } from "@medstar/core";
-import { supabaseBrowser } from "@/lib/supabase";
+import { api } from "@/lib/api";
 import type { StoreCtx } from "@/lib/types";
 import { formatBillTime } from "@/components/pos/Receipt";
 import { ScheduleBadge } from "@/components/ScheduleBadge";
@@ -18,7 +18,7 @@ export function CancelBill({ billId }: { billId: string }) {
   return (
     <form className="flex flex-wrap items-center gap-2 text-sm" onSubmit={async (e) => {
       e.preventDefault(); setErr(null);
-      const { error } = await supabaseBrowser()!.rpc("cancel_sale", { p_bill: billId, p_reason: reason });
+      const { error } = await api.post(`/v1/sales/${billId}/cancel`, { reason });
       if (error) { setErr(error.message); return; }
       setOpen(false); router.refresh();
     }}>
@@ -51,7 +51,7 @@ export function ReturnForm({ billId, lines, hasCustomer, composition, store, org
 
   const submit = async () => {
     setBusy(true); setErr(null);
-    const { data, error } = await supabaseBrowser()!.rpc("post_sales_return", { p: {
+    const { data, error } = await api.post(`/v1/sales/${billId}/returns`, { p: {
       idempotencyKey: key, billId, reason, refundMode: mode,
       lines: chosen.map(({ l, q }) => ({ billLineId: l.id, qtyBase: q, restock: l.coldChain ? false : restock[l.id] ?? true })),
     } });

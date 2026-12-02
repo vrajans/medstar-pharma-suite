@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { formatDateIN, formatINR, fyStart } from "@medstar/core";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { LiveOnly, PageHeader } from "@/components/ui";
 import { AccountsNav, Bal, istToday } from "@/components/books";
 
@@ -12,15 +12,13 @@ interface TbRow { code: string; name: string; grp: string | null; closing: numbe
 export default async function AccountsPage() {
   const ctx = await requireArea("/accounts");
   if (ctx.mode === "demo") return <div className="mx-auto max-w-6xl p-6"><PageHeader title="Accounts" /><AccountsNav active="/accounts" /><LiveOnly what="Accounting" /></div>;
-  const sb = await supabaseServer();
+  const api = await serverApi();
   const today = istToday();
   const monthStart = today.slice(0, 8) + "01";
-  const [tb, pl, lock, vch] = await Promise.all([
-    sb.rpc("trial_balance", { p_org: ctx.org.orgId, p_from: fyStart(today), p_to: today }),
-    sb.rpc("profit_and_loss", { p_org: ctx.org.orgId, p_from: monthStart, p_to: today }),
-    sb.from("period_locks").select("locked_until").eq("org_id", ctx.org.orgId).maybeSingle(),
-    sb.from("vouchers").select("id", { count: "exact", head: true }).eq("org_id", ctx.org.orgId).gte("voucher_date", monthStart),
-  ]);
+  const { data: s } = await api.get(`/v1/orgs/${ctx.org.orgId}/accounts/summary`, { fyStart: fyStart(today), monthStart, today });
+  const err = s ? null : { message: "Could not load the accounts summary" };
+  const tb = { data: s?.trialBalance ?? null, error: err }, pl = { data: s?.pnl ?? null, error: err };
+  const lock = { data: s?.lockedUntil ? { locked_until: s.lockedUntil as string } : null }, vch = { count: (s?.vouchersThisMonth ?? 0) as number };
   const rows = (tb.data ?? []) as TbRow[];
   const sum = (pred: (r: TbRow) => boolean) => rows.filter(pred).reduce((s, r) => s + Number(r.closing), 0);
   const p = (pl.data ?? {}) as { netSales?: number; grossProfit?: number; netProfit?: number; expensesTotal?: number };

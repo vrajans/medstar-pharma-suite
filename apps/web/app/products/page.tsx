@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { ScheduleBadge } from "@/components/ScheduleBadge";
 import { ButtonLink, LiveOnly, PageHeader, thCls } from "@/components/ui";
 import type { DrugSchedule } from "@medstar/core";
@@ -19,14 +19,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   if (ctx.mode === "demo") return <div className="mx-auto max-w-6xl p-6"><PageHeader title="Products" /><LiveOnly what="The product master" /></div>;
 
-  const sb = await supabaseServer();
-  let q = sb.from("products")
-    .select("id, name, manufacturer, composition, schedule, hsn, units_per_pack, pack_label, base_unit_label, reorder_level, rack, is_active, cold_chain, gst_rate_override, blocked_reason, batches(store_id, qty_on_hand, status, expiry)")
-    .eq("org_id", ctx.org.orgId).order("name").limit(300);
-  if (sp.q) q = q.or(`name.ilike.%${sp.q.replace(/[%,()]/g, "")}%,composition.ilike.%${sp.q.replace(/[%,()]/g, "")}%`);
-  if (sp.sch) q = q.eq("schedule", sp.sch);
-  if (!sp.inactive) q = q.eq("is_active", true);
-  const { data, error } = await q;
+  const api = await serverApi();
+  const { data, error } = await api.get(`/v1/orgs/${ctx.org.orgId}/products`, { q: sp.q, schedule: sp.sch, inactive: sp.inactive ? "true" : undefined });
   const today = new Date().toISOString().slice(0, 10);
   let rows = ((data ?? []) as Row[]).map((p) => {
     const sellable = p.batches.filter((b) => b.store_id === ctx.store.id && b.status === "active" && b.expiry >= today).reduce((s, b) => s + b.qty_on_hand, 0);

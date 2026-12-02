@@ -1,7 +1,7 @@
 "use client";
 import { PostSaleSchema } from "@medstar/core";
 import { posDb, type OutboxBill } from "./pos-db";
-import { supabaseBrowser } from "./supabase";
+import { api } from "./api";
 
 export type { OutboxBill } from "./pos-db";
 
@@ -12,8 +12,8 @@ export async function enqueueBill(bill: Omit<OutboxBill, "status" | "createdAt" 
   void syncOutbox();
 }
 
-/** Business-rule rejections (check_violation etc.) need a manager; network errors are retried. */
-const isPermanent = (code?: string) => !!code && ["23514", "42501", "P0001", "22P02", "23505"].includes(code);
+/** Business-rule rejections (check_violation etc.) and invalid payloads need a manager; network / sign-in / server errors are retried. */
+const isPermanent = (code?: string) => !!code && ["23514", "42501", "P0001", "22P02", "23505", "23502", "22023", "VALIDATION"].includes(code);
 
 let syncing: Promise<SyncResult> | null = null;
 export interface SyncResult { synced: number; pending: number; failed: OutboxBill[] }
@@ -24,19 +24,18 @@ export function syncOutbox(): Promise<SyncResult> {
 }
 
 async function doSync(): Promise<SyncResult> {
-  const sb = supabaseBrowser();
-  let synced = 0;
-  if (sb && navigator.onLine) {
+    let synced = 0;
+  if (navigator.onLine) {
     const queue = await posDb.outbox.where("status").equals("pending").sortBy("createdAt");
     for (const b of queue) {
       try {
         const rxPath = b.payload.prescription?.rxImagePath;
         if (b.rxFile && rxPath && !b.rxUploaded) {
-          const up = await sb.storage.from("prescriptions").upload(rxPath, b.rxFile, { upsert: true, contentType: b.rxFile.type || undefined });
+                    const up = await api.upload("prescriptions", rxPath, b.rxFile, { timeoutMs: 60_000 });
           if (up.error) throw Object.assign(new Error(`Prescription upload failed: ${up.error.message}`), { transient: true });
           await posDb.outbox.update(b.billUuid, { rxUploaded: true });
         }
-        const { data, error } = await sb.rpc("post_sale", { p: b.payload });
+        const { data, error } = await api.post("/v1/sales", { p: b.payload }, { timeoutMs: 30_000 });
         if (error && error.code === "23514" && /approval/i.test(error.message) && b.payload.pharmacistApprovalId) {
           // PIN was verified at the counter but the one-time approval expired while the bill waited to sync:
           // post as an offline-approved Rx sale so it is flagged for review instead of being lost.
@@ -88,19 +87,18 @@ export type PostNowResult =
  */
 export async function postSaleNow(bill: Omit<OutboxBill, "status" | "createdAt" | "attempts">, timeoutMs = 8000): Promise<PostNowResult> {
   PostSaleSchema.parse(bill.payload);
-  const sb = supabaseBrowser();
-  const queue = async (reason: string): Promise<PostNowResult> => {
+    const queue = async (reason: string): Promise<PostNowResult> => {
     await enqueueBill({ ...bill, payload: { ...bill.payload, offline: true } });
     return { status: "queued", reason };
   };
-  if (!sb || !navigator.onLine) return queue("offline");
+  if (!navigator.onLine) return queue("offline");
   try {
     const rxPath = bill.payload.prescription?.rxImagePath;
     if (bill.rxFile && rxPath) {
-      const up = await sb.storage.from("prescriptions").upload(rxPath, bill.rxFile, { upsert: true, contentType: bill.rxFile.type || undefined });
+            const up = await api.upload("prescriptions", rxPath, bill.rxFile, { timeoutMs: 30_000 });
       if (up.error) return queue(`prescription upload failed (${up.error.message})`);
     }
-    const { data, error } = await sb.rpc("post_sale", { p: bill.payload }).abortSignal(AbortSignal.timeout(timeoutMs));
+    const { data, error } = await api.post("/v1/sales", { p: bill.payload }, { timeoutMs });
     if (error) {
       if (isPermanent(error.code)) return { status: "rejected", message: error.message };
       return queue(error.message);

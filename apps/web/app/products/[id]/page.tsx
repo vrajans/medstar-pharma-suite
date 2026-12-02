@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { formatDateIN, formatINR } from "@medstar/core";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { LiveOnly, PageHeader, thCls } from "@/components/ui";
 import { ProductForm, type ProductFormValue } from "../ProductForm";
 
@@ -9,12 +9,10 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   const ctx = await requireArea("/products");
   if (ctx.mode === "demo") return <div className="mx-auto max-w-4xl p-6"><LiveOnly what="Product details" /></div>;
-  const sb = await supabaseServer();
-  const [{ data: p }, { data: codes }, { data: batches }] = await Promise.all([
-    sb.from("products").select("*").eq("id", id).eq("org_id", ctx.org.orgId).maybeSingle(),
-    sb.from("product_barcodes").select("barcode").eq("product_id", id),
-    sb.from("batches").select("id, batch_no, expiry, qty_on_hand, pack_mrp_paise, cost_per_unit_paise, status").eq("product_id", id).eq("store_id", ctx.store.id).order("expiry"),
-  ]);
+  const api = await serverApi();
+  const { data: d } = await api.get(`/v1/products/${id}`, { storeId: ctx.store.id });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const p = d?.product?.org_id === ctx.org.orgId ? d.product : null, codes: any[] = d?.barcodes ?? [], batches: any[] = d?.batches ?? [];
   if (!p) notFound();
   const initial: ProductFormValue = {
     id: p.id, name: p.name, manufacturer: p.manufacturer ?? "", composition: p.composition ?? "", dosage_form: p.dosage_form ?? "Tablet", category: p.category,

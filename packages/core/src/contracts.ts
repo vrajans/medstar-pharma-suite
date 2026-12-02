@@ -7,6 +7,9 @@ export const SaleLineSchema = z.object({
   batchId: z.string().uuid().optional(),
   packPricePaise: z.number().int().nonnegative().optional(),
   discountPct: z.number().min(0).max(100).default(0),
+  /** Sprint 7.1: dose code ("1-0-1 AF") and days of therapy; saved beside the bill line, drives refill reminders. */
+  dosage: z.string().trim().max(80).optional(),
+  days: z.number().int().min(1).max(365).optional(),
 });
 
 export const PaymentSchema = z.object({

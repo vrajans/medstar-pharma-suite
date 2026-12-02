@@ -1,6 +1,6 @@
 import { PosScreen, type PosCtx } from "@/components/pos/PosScreen";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { DEMO_PHARMACIST } from "@/lib/demo-data";
 
 export const metadata = { title: "POS · MedStar" };
@@ -10,11 +10,11 @@ export default async function PosPage() {
   let store = ctx.store;
   let pharmacists: PosCtx["pharmacists"] = [{ id: DEMO_PHARMACIST.id, name: DEMO_PHARMACIST.name, regNo: DEMO_PHARMACIST.regNo }];
   if (ctx.mode === "live") {
-    const sb = await supabaseServer();
+    const api = await serverApi();
     const today = new Date().toISOString().slice(0, 10);
-    const { data } = await sb.from("pharmacists").select("id, name, reg_no, reg_valid_to").eq("org_id", ctx.org.orgId).order("name");
+    const { data } = await api.get(`/v1/orgs/${ctx.org.orgId}/pharmacists`);
     pharmacists = (data ?? []).filter((p) => !p.reg_valid_to || p.reg_valid_to >= today).map((p) => ({ id: p.id, name: p.name, regNo: p.reg_no }));
-    const lic = await sb.from("licences").select("number, valid_to").eq("store_id", ctx.store.id).ilike("kind", "Form 2%");
+    const lic = await api.get(`/v1/orgs/${ctx.org.orgId}/licences`, { storeId: ctx.store.id, kind: "Form 2" });
     store = { ...ctx.store, drugLicences: (lic.data ?? []).filter((l) => !l.valid_to || l.valid_to >= today).map((l) => l.number) };
   }
   return (

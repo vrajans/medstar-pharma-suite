@@ -14,7 +14,7 @@ export default async function OnboardingPage() {
         {ctx.orgs.length ? "Add another pharmacy business to your account." : "Joining someone else's pharmacy? Open the invite link they sent you instead."}
       </p>
       <div className="rounded-lg border border-line bg-surface p-4">
-        {ctx.mode === "demo" ? <p className="text-sm">Demo mode — configure Supabase to create a real pharmacy.</p> : <OnboardingForm />}
+        {ctx.mode === "demo" ? <p className="text-sm">Demo mode — configure the API (API_URL) to create a real pharmacy.</p> : <OnboardingForm />}
       </div>
     </div>
   );

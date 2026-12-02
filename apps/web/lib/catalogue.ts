@@ -1,7 +1,7 @@
 "use client";
 import type { Batch, DrugSchedule } from "@medstar/core";
 import { posDb } from "./pos-db";
-import { supabaseBrowser } from "./supabase";
+import { api } from "./api";
 
 export interface PosProduct {
   id: string;
@@ -41,9 +41,8 @@ const searchText = (p: PosProduct) => `${p.barcode} ${p.name} ${p.composition} $
 
 /** Download the store's stocked catalogue into IndexedDB so search and FEFO work offline. */
 export async function refreshCatalogue(storeId: string): Promise<number> {
-  const sb = supabaseBrowser();
-  if (!sb || !navigator.onLine) return posDb.catalogue.where("storeId").equals(storeId).count();
-  const { data, error } = await sb.rpc("pos_catalogue", { p_store: storeId });
+    if (!navigator.onLine) return posDb.catalogue.where("storeId").equals(storeId).count();
+  const { data, error } = await api.get(`/v1/stores/${storeId}/catalogue`, undefined, { timeoutMs: 60_000 });
   if (error) throw error;
   const rows = (data as unknown[]).map(fromRpc);
   await posDb.transaction("rw", posDb.catalogue, posDb.meta, async () => {
@@ -76,9 +75,8 @@ export async function searchLocal(storeId: string, q: string, limit = 8): Promis
 
 /** Server search (also finds products with no stock, so staff see "out of stock" instead of "not found"). */
 export async function searchRemote(storeId: string, q: string): Promise<PosProduct[]> {
-  const sb = supabaseBrowser();
-  if (!sb || !navigator.onLine) return [];
-  const { data, error } = await sb.rpc("pos_catalogue", { p_store: storeId, p_q: q, p_limit: 8 });
+    if (!navigator.onLine) return [];
+  const { data, error } = await api.get(`/v1/stores/${storeId}/catalogue`, { q, limit: 8 }, { timeoutMs: 8000 });
   if (error) return [];
   return (data as unknown[]).map(fromRpc);
 }

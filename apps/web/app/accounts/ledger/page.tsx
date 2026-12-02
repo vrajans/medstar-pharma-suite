@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { formatDateIN, formatINR, GROUP_LABEL, type LedgerGroup } from "@medstar/core";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { LiveOnly, PageHeader, thCls } from "@/components/ui";
 import { AccountsNav, Bal, RangeForm, readRange, SOURCE_LABEL } from "@/components/books";
 import { ExportButtons } from "@/components/ExportButtons";
@@ -20,18 +20,19 @@ export default async function LedgerPage({ searchParams }: { searchParams: Promi
   const { from, to } = readRange(sp);
   const scope = sp.scope === "store" ? "store" : "org";
   if (ctx.mode === "demo") return <div className="mx-auto max-w-6xl p-6"><PageHeader title="Ledger" /><AccountsNav active="/accounts/ledger" /><LiveOnly what="Ledgers" /></div>;
-  const sb = await supabaseServer();
-  const { data: accounts } = await sb.from("accounts").select("id, code, name, grp").eq("org_id", ctx.org.orgId).order("name");
+  const api = await serverApi();
+  const { data: accounts } = await api.get(`/v1/orgs/${ctx.org.orgId}/accounts`);
   const all = accounts ?? [];
   const acc = all.find((a) => a.id === sp.account) ?? all.find((a) => a.code === (sp.code ?? "CASH"));
   const partyKind = acc?.code === "DEBTORS" ? "customers" : acc?.code === "CREDITORS" ? "distributors" : null;
-  const parties = partyKind === "customers"
-    ? ((await sb.from("customers").select("id, name, phone").eq("org_id", ctx.org.orgId).order("name").limit(3000)).data ?? []).map((c) => ({ id: c.id, label: `${c.name ?? "Customer"} · ${c.phone}` }))
+  const pp = partyKind ? (await api.get(`/v1/orgs/${ctx.org.orgId}/parties`)).data : null;
+  const parties: Array<{ id: string; label: string }> = partyKind === "customers"
+    ? (pp?.customers ?? []).map((c: { id: string; name: string | null; phone: string }) => ({ id: c.id, label: `${c.name ?? "Customer"} · ${c.phone}` }))
     : partyKind === "distributors"
-      ? ((await sb.from("distributors").select("id, name").eq("org_id", ctx.org.orgId).order("name")).data ?? []).map((d) => ({ id: d.id, label: d.name }))
+      ? (pp?.distributors ?? []).map((d: { id: string; name: string }) => ({ id: d.id, label: d.name }))
       : [];
   const party = parties.find((p) => p.id === sp.party);
-  const res = acc ? await sb.rpc("ledger_report", { p_account: acc.id, p_from: from, p_to: to, p_store: scope === "store" ? ctx.store.id : null, p_party: party?.id ?? null }) : null;
+  const res = acc ? await api.get(`/v1/accounts/${acc.id}/ledger`, { from, to, storeId: scope === "store" ? ctx.store.id : undefined, partyId: party?.id }) : null;
   const lg = res?.data as Ledger | null;
   const title = `${acc?.name ?? "Ledger"}${party ? ` — ${party.label}` : ""} · ${formatDateIN(from)} to ${formatDateIN(to)}`;
   const exportRows = lg ? [

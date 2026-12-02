@@ -1,6 +1,6 @@
 import { formatINR } from "@medstar/core";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { formatBillTime } from "@/components/pos/Receipt";
 import { LiveOnly, PageHeader, thCls } from "@/components/ui";
 import { AdjustmentForm, Decide } from "./forms";
@@ -10,10 +10,8 @@ export const metadata = { title: "Stock adjustments · MedStar" };
 export default async function AdjustmentsPage() {
   const ctx = await requireArea("/inventory");
   if (ctx.mode === "demo") return <div className="mx-auto max-w-5xl p-6"><PageHeader title="Stock adjustments" /><LiveOnly what="Stock adjustments" /></div>;
-  const sb = await supabaseServer();
-  const { data } = await sb.from("stock_adjustments")
-    .select("id, adj_no, status, reason, note, requested_at, decided_at, decision_note, value_paise, stock_adjustment_lines(qty_delta, cost_paise, batches(batch_no), products(name))")
-    .eq("store_id", ctx.store.id).order("requested_at", { ascending: false }).limit(50);
+  const api = await serverApi();
+  const { data } = await api.get(`/v1/stores/${ctx.store.id}/stock-adjustments`);
   type Adj = { id: string; adj_no: string | null; status: string; reason: string; note: string | null; requested_at: string; decision_note: string | null; value_paise: number;
     stock_adjustment_lines: Array<{ qty_delta: number; batches: { batch_no: string } | null; products: { name: string } | null }> };
   const rows = (data ?? []) as unknown as Adj[];

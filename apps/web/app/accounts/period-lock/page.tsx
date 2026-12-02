@@ -1,6 +1,6 @@
 import { formatDateIN } from "@medstar/core";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { LiveOnly, PageHeader, thCls } from "@/components/ui";
 import { AccountsNav } from "@/components/books";
 import { LockForm } from "./LockForm";
@@ -11,11 +11,9 @@ export default async function PeriodLockPage() {
   const ctx = await requireArea("/accounts");
   const canLock = ["owner", "admin"].includes(ctx.org.role);
   if (ctx.mode === "demo") return <div className="mx-auto max-w-4xl p-6"><PageHeader title="Period lock" /><AccountsNav active="/accounts/period-lock" /><LiveOnly what="Period lock" /></div>;
-  const sb = await supabaseServer();
-  const [lock, hist] = await Promise.all([
-    sb.from("period_locks").select("locked_until").eq("org_id", ctx.org.orgId).maybeSingle(),
-    sb.from("period_lock_history").select("id, locked_until, previous, reason, changed_at").eq("org_id", ctx.org.orgId).order("changed_at", { ascending: false }).limit(50),
-  ]);
+  const api = await serverApi();
+  const { data: pl } = await api.get(`/v1/orgs/${ctx.org.orgId}/period-lock`);
+  const lock = { data: pl?.lockedUntil ? { locked_until: pl.lockedUntil as string } : null }, hist = { data: (pl?.history ?? []) as Array<{ id: number; locked_until: string | null; previous: string | null; reason: string | null; changed_at: string }> };
   const current = lock.data?.locked_until ?? null;
 
   return (

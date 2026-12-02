@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { buildTallyMastersXml, buildTallyVouchersXml, type TallyEntry } from "@medstar/core";
-import { supabaseBrowser } from "@/lib/supabase";
+import { api } from "@/lib/api";
 import { inputCls } from "@/components/ui";
 
 const download = (name: string, text: string, type: string) => {
@@ -19,7 +19,7 @@ export function TallyExport({ orgId, storeId, defaultCompany, from: f0, to: t0 }
   return (
     <form className="space-y-3 text-sm" onSubmit={async (e) => {
       e.preventDefault(); setState({ busy: true });
-      const { data, error } = await supabaseBrowser()!.rpc("tally_export", { p_org: orgId, p_from: from, p_to: to, p_store: scope === "store" ? storeId : null });
+      const { data, error } = await api.get(`/v1/orgs/${orgId}/tally-export`, { from, to, storeId: scope === "store" ? storeId : undefined });
       if (error) { setState({ err: error.message }); return; }
       const entries = (data ?? []) as TallyEntry[];
       if (!entries.length) { setState({ err: "Nothing posted in this period." }); return; }

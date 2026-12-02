@@ -5,7 +5,7 @@ import {
   expenseTax, formatINR, GROUP_LABEL, rupeesToPaise, validateVoucher, VOUCHER_LABEL,
   type LedgerGroup, type VoucherKind, type VoucherLineInput,
 } from "@medstar/core";
-import { supabaseBrowser } from "@/lib/supabase";
+import { api } from "@/lib/api";
 import { inputCls } from "@/components/ui";
 
 export interface LedgerOpt { id: string; code: string; name: string; grp: LedgerGroup | null }
@@ -89,14 +89,13 @@ export function VoucherForm({ orgId, storeId, composition, ledgers, customers, s
       if (narration.trim().length < 3) { setMsg({ ok: false, text: "Add a narration (what is this for?)" }); return; }
       if (problems.length) { setMsg({ ok: false, text: problems.join(". ") }); return; }
       setBusy(true);
-      const sb = supabaseBrowser()!;
-      let attachmentPath: string | null = null;
+            let attachmentPath: string | null = null;
       if (file) {
         attachmentPath = `${orgId}/vouchers/${key}-${file.name.replace(/[^\w.-]+/g, "_")}`;
-        const up = await sb.storage.from("documents").upload(attachmentPath, file, { upsert: true });
+        const up = await api.upload("documents", attachmentPath, file, { timeoutMs: 60_000 });
         if (up.error) { setBusy(false); setMsg({ ok: false, text: `Attachment upload failed: ${up.error.message}` }); return; }
       }
-      const { data, error } = await sb.rpc("post_voucher", { p: {
+      const { data, error } = await api.post("/v1/vouchers", { p: {
         idempotencyKey: key, storeId, kind, date, narration: narration.trim(), reference: reference.trim() || null, attachmentPath,
         lines: lines.map((l) => ({ accountId: l.accountId, debitPaise: l.debitPaise || 0, creditPaise: l.creditPaise || 0, partyId: l.partyId || null })),
       } });

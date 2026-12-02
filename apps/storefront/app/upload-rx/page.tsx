@@ -25,7 +25,7 @@ export default function UploadRx() {
         <button onClick={() => setSent(true)} className="min-h-12 w-full rounded-lg bg-brand-700 text-white">Send to pharmacist</button>
       )}
       {sent && <p className="text-sm text-ok">Received. A registered pharmacist will review it and add the medicines to your order. You can also call the store.</p>}
-      <p className="text-xs text-muted">Production: uploads go to the private Supabase Storage bucket <code>prescriptions/&lt;org&gt;/&lt;customer&gt;/</code> and are viewable only by the store pharmacist through short-lived signed links.</p>
+      <p className="text-xs text-muted">Production: uploads go through the MedStar API to private storage <code>prescriptions/uploads go to the private Supabase Storage bucket <code>prescriptions/&lt;org&gt;/&lt;customer&gt;/</code>lt;orguploads go to the private Supabase Storage bucket <code>prescriptions/&lt;org&gt;/&lt;customer&gt;/</code>gt;/uploads go to the private Supabase Storage bucket <code>prescriptions/&lt;org&gt;/&lt;customer&gt;/</code>lt;customeruploads go to the private Supabase Storage bucket <code>prescriptions/&lt;org&gt;/&lt;customer&gt;/</code>gt;/</code> and are viewable only by the store pharmacist through short-lived signed links.</p>
     </div>
   );
 }

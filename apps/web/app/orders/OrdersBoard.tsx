@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { canTransition, nextStatuses, type OrderStatus } from "@medstar/core";
-import { supabaseBrowser } from "@/lib/supabase";
+import { api } from "@/lib/api";
 
 interface Order { id: string; orderNo: string; customer: string; status: OrderStatus; hasRx: boolean; rxApproved: boolean; invoiceId?: string; fulfilment: "delivery" | "pickup"; otp?: boolean }
 
@@ -10,7 +10,7 @@ const LABEL: Partial<Record<OrderStatus, string>> = {
   placed: "New", rx_verification: "Rx check", confirmed: "Confirmed", picking: "Picking", packed: "Packed", out_for_delivery: "Out for delivery", delivered: "Delivered",
 };
 
-export default function OrdersBoard() {
+export default function OrdersBoard({ storeId }: { storeId?: string }) {
   const [orders, setOrders] = useState<Order[]>([
     { id: "1", orderNo: "WEB-261117-A1B2C3", customer: "Meena R", status: "rx_verification", hasRx: true, rxApproved: false, fulfilment: "delivery" },
     { id: "2", orderNo: "WEB-261117-Z9Y8X7", customer: "Kiran S", status: "placed", hasRx: false, rxApproved: false, fulfilment: "pickup" },
@@ -18,15 +18,17 @@ export default function OrdersBoard() {
   ]);
   const [msg, setMsg] = useState("");
 
-  // UC-OMS-11: realtime alert for new orders
+  // UC-OMS-11: ring for new orders — polls the API (works on any hosting; no websocket service needed)
   useEffect(() => {
-    const sb = supabaseBrowser();
-    if (!sb) return;
-    const ch = sb.channel("orders").on("postgres_changes", { event: "INSERT", schema: "public", table: "online_orders" }, () => {
-      void new Audio("/new-order.mp3").play().catch(() => {});
-    }).subscribe();
-    return () => { void sb.removeChannel(ch); };
-  }, []);
+    if (!storeId) return;
+    let since = new Date().toISOString();
+    const t = setInterval(async () => {
+      if (!navigator.onLine) return;
+      const { data } = await api.get<{ latest: string | null; new_since: number }>(`/v1/stores/${storeId}/online-orders/latest`, { since });
+      if (data?.new_since) { since = data.latest ?? new Date().toISOString(); void new Audio("/new-order.mp3").play().catch(() => {}); }
+    }, 20_000);
+    return () => clearInterval(t);
+  }, [storeId]);
 
   const move = (o: Order, to: OrderStatus) => {
     const r = canTransition(o.status, to, { hasRxItems: o.hasRx, rxApproved: o.rxApproved, invoiceId: o.invoiceId, deliveryOtpVerified: o.otp });

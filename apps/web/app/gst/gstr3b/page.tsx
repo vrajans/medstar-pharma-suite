@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { formatDateIN, formatINR, setOffGst, type Gstr3bData } from "@medstar/core";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { LiveOnly, PageHeader, thCls } from "@/components/ui";
 import { GstNav } from "@/components/books";
 import { ExportButtons } from "@/components/ExportButtons";
@@ -16,9 +16,9 @@ export default async function Gstr3bPage({ searchParams }: { searchParams: Promi
   if (ctx.store.gstScheme === "composition") redirect("/gst/composition");
   const p = readPeriod(await searchParams, previousMonth());
   if (ctx.mode === "demo") return <div className="mx-auto max-w-6xl p-6"><PageHeader title="GSTR-3B" /><GstNav active="/gst/gstr3b" composition={false} /><LiveOnly what="GSTR-3B" /></div>;
-  const sb = await supabaseServer();
+  const api = await serverApi();
   const branches = ctx.store.gstin ? ctx.org.stores.filter((x) => x.gstin === ctx.store.gstin).map((x) => x.code) : [ctx.store.code];
-  const { data, error } = await sb.rpc("gstr3b", { p_store: ctx.store.id, p_from: p.from, p_to: p.to });
+  const { data, error } = await api.get(`/v1/stores/${ctx.store.id}/gstr3b`, { from: p.from, to: p.to });
   const b = data as Gstr3bData | null;
   // Net ITC can go negative when debit notes (purchase returns) exceed purchases: show it as a reversal (4B) and add it to the liability.
   const K = ["iamt", "camt", "samt"] as const;

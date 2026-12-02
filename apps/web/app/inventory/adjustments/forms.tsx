@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatDateIN } from "@medstar/core";
-import { supabaseBrowser } from "@/lib/supabase";
+import { api } from "@/lib/api";
 import type { PosProduct } from "@/lib/catalogue";
 import { ProductPicker } from "@/components/ProductPicker";
 
@@ -43,7 +43,7 @@ export function AdjustmentForm({ storeId, autoApproves }: { storeId: string; aut
           <input value={note} onChange={(e) => setNote(e.target.value)} className="mt-1 block w-80 rounded border border-line px-2 py-1" placeholder="What happened, who checked" /></label>
         <button disabled={busy || !valid} className="rounded-md bg-brand-700 px-4 py-1.5 text-white disabled:opacity-40" onClick={async () => {
           setBusy(true); setMsg(null);
-          const { data, error } = await supabaseBrowser()!.rpc("request_stock_adjustment", { p: { storeId, reason, note, lines: lines.map((l) => ({ batchId: l.batchId, qtyDelta: Number(l.delta) })) } });
+          const { data, error } = await api.post("/v1/stock-adjustments", { p: { storeId, reason, note, lines: lines.map((l) => ({ batchId: l.batchId, qtyDelta: Number(l.delta) })) } });
           setBusy(false);
           if (error) { setMsg({ ok: false, text: error.message }); return; }
           setMsg({ ok: true, text: data.status === "approved" ? "Adjustment posted." : "Sent for owner/admin approval." });
@@ -60,7 +60,7 @@ export function Decide({ id }: { id: string }) {
   const [note, setNote] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const go = async (approve: boolean) => {
-    const { error } = await supabaseBrowser()!.rpc("decide_stock_adjustment", { p_id: id, p_approve: approve, p_note: note || null });
+    const { error } = await api.post(`/v1/stock-adjustments/${id}/decision`, { approve, note: note || null });
     if (error) setErr(error.message); else router.refresh();
   };
   return (

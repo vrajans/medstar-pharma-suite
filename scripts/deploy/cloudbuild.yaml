@@ -1,0 +1,16 @@
+# Google Cloud Build: builds both images and pushes them to Artifact Registry.
+#   gcloud builds submit --config scripts/deploy/cloudbuild.yaml --substitutions _REGION=asia-south1,_TAG=v1 .
+substitutions:
+  _REGION: asia-south1
+  _REPO: medstar
+  _TAG: latest
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "-f", "apps/api/Dockerfile", "-t", "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/api:${_TAG}", "."]
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "-f", "apps/web/Dockerfile", "-t", "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/web:${_TAG}", "."]
+images:
+  - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/api:${_TAG}"
+  - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/web:${_TAG}"
+options:
+  logging: CLOUD_LOGGING_ONLY

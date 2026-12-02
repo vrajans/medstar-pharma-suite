@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { formatDateIN, formatINR } from "@medstar/core";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { LiveOnly, PageHeader, thCls } from "@/components/ui";
 import { RangeForm, readRange } from "@/components/books";
 import { ExportButtons } from "@/components/ExportButtons";
@@ -41,16 +41,16 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       {TABS.map(([k, l]) => <Link key={k} href={`/reports?tab=${k}&from=${from}&to=${to}`} className={`rounded px-2 py-1 ${tab === k ? "bg-brand-700 text-white" : "text-muted hover:bg-canvas"}`}>{l}</Link>)}
     </nav>);
   if (ctx.mode === "demo") return <div className="mx-auto max-w-6xl p-6"><PageHeader title="Reports" />{nav}<LiveOnly what="Reports" /></div>;
-  const sb = await supabaseServer();
+  const api = await serverApi();
   const period = `${formatDateIN(from)} to ${formatDateIN(to)}`;
   let body: React.ReactNode = null, exportRows: Rows = [], title = "";
   let needsRange = true;
 
   if (tab === "sales") {
-    const { data, error } = await sb.rpc("sales_report", { p_store: ctx.store.id, p_from: from, p_to: to });
+    const { data, error } = await api.get(`/v1/stores/${ctx.store.id}/reports/sales`, { from, to });
     if (error) body = <p className="text-danger">{error.message}</p>;
     else {
-      const s = data as { days: Array<{ date: string; bills: number; cancelled: number; sales: number; discount: number; returns: number }>; modes: Array<{ mode: string; amount: number }>;
+      const s = data as unknown as { days: Array<{ date: string; bills: number; cancelled: number; sales: number; discount: number; returns: number }>; modes: Array<{ mode: string; amount: number }>;
         refunds: Array<{ mode: string; amount: number }>; staff: Array<{ label: string; bills: number; sales: number }>; hours: Array<{ hour: number; bills: number; sales: number }>;
         totals: { bills: number; sales: number; returns: number; cancelled: number; avgBill: number } };
       title = `Sales summary ${ctx.store.code} ${period}`;
@@ -78,22 +78,21 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         </div>);
     }
   } else if (tab === "products") {
-    const { data, error } = await sb.rpc("margin_report", { p_store: ctx.store.id, p_from: from, p_to: to, p_by: "product" });
+    const { data, error } = await api.get(`/v1/stores/${ctx.store.id}/margin`, { from, to, by: "product" });
     const m = data as { rows: Array<{ label: string; qty: number; sales: number; cost: number; margin: number; marginPct: number | null }> } | null;
     title = `Item-wise sales ${ctx.store.code} ${period}`;
     exportRows = (m?.rows ?? []).map((r) => ({ item: r.label, qty_base_units: r.qty, sales_ex_gst: R(r.sales), cost: R(r.cost), margin: R(r.margin), margin_pct: r.marginPct }));
     body = error ? <p className="text-danger">{error.message}</p> : <Table head={["Item", "Qty (units)", "Sales before GST", "Cost", "Margin", "%"]} right={[1, 2, 3, 4, 5]}
       rows={(m?.rows ?? []).map((r) => [r.label, r.qty, formatINR(r.sales), formatINR(r.cost), formatINR(r.margin), r.marginPct ?? "—"])} />;
   } else if (tab === "doctors") {
-    const { data, error } = await sb.rpc("doctor_sales_report", { p_store: ctx.store.id, p_from: from, p_to: to });
+    const { data, error } = await api.get(`/v1/stores/${ctx.store.id}/reports/doctors`, { from, to });
     const rows = (data ?? []) as Array<{ doctor: string; regNo: string | null; bills: number; sales: number; controlledBills: number }>;
     title = `Doctor-wise prescription sales ${ctx.store.code} ${period}`;
     exportRows = rows.map((r) => ({ doctor: r.doctor, reg_no: r.regNo, bills: r.bills, sales: R(r.sales), controlled_bills: r.controlledBills }));
     body = error ? <p className="text-danger">{error.message}</p> : <Table head={["Doctor", "Reg. no.", "Rx bills", "Sales", "H1 / X / NDPS bills"]} right={[2, 3, 4]}
       rows={rows.map((r) => [r.doctor, r.regNo ?? "", r.bills, formatINR(r.sales), r.controlledBills])} />;
   } else if (tab === "purchases") {
-    const { data, error } = await sb.from("purchase_invoices").select("supplier_invoice_no, supplier_invoice_date, taxable_paise, cgst_paise, sgst_paise, igst_paise, total_paise, due_date, distributors(name, gstin)")
-      .eq("store_id", ctx.store.id).gte("supplier_invoice_date", from).lte("supplier_invoice_date", to).order("supplier_invoice_date").limit(3000);
+    const { data, error } = await api.get(`/v1/stores/${ctx.store.id}/purchases`, { from, to, limit: 3000 });
     const rows = (data ?? []) as unknown as Array<{ supplier_invoice_no: string; supplier_invoice_date: string; taxable_paise: number; cgst_paise: number; sgst_paise: number; igst_paise: number; total_paise: number; due_date: string | null; distributors: { name: string; gstin: string | null } | null }>;
     title = `Purchase register ${ctx.store.code} ${period}`;
     exportRows = rows.map((r) => ({ date: formatDateIN(r.supplier_invoice_date), supplier: r.distributors?.name ?? "", gstin: r.distributors?.gstin ?? "", invoice: r.supplier_invoice_no,
@@ -106,7 +105,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           formatINR(Number(r.cgst_paise) + Number(r.sgst_paise) + Number(r.igst_paise)), formatINR(Number(r.total_paise)), r.due_date ? formatDateIN(r.due_date) : ""])} /></>);
   } else if (tab === "outstanding") {
     needsRange = false;
-    const { data, error } = await sb.from("v_customer_balances").select("customer_id, name, phone, credit_limit_paise, outstanding_paise, last_entry").eq("org_id", ctx.org.orgId).gt("outstanding_paise", 0).order("outstanding_paise", { ascending: false }).limit(2000);
+    const { data, error } = await api.get(`/v1/orgs/${ctx.org.orgId}/customers`, { due: "true", limit: 2000 });
     const rows = data ?? [];
     title = `Customer udhaar as on ${formatDateIN(to)}`;
     exportRows = rows.map((r) => ({ customer: r.name, mobile: r.phone, outstanding: R(r.outstanding_paise), credit_limit: R(r.credit_limit_paise), last_entry: r.last_entry ? formatDateIN(r.last_entry) : "" }));
@@ -118,7 +117,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           r.last_entry ? formatDateIN(r.last_entry) : "", <RemindButton key={r.customer_id} phone={r.phone} name={r.name} amountPaise={Number(r.outstanding_paise)} shop={`${ctx.org.orgName}, ${ctx.store.name}`} />])} /></>);
   } else if (tab === "suppliers") {
     needsRange = false;
-    const { data, error } = await sb.from("v_supplier_balances").select("name, gstin, due_paise, oldest_due_date, last_purchase, credit_days").eq("org_id", ctx.org.orgId).neq("due_paise", 0).order("oldest_due_date");
+    const { data, error } = await api.get(`/v1/orgs/${ctx.org.orgId}/supplier-balances`, { due: "true" });
     const rows = data ?? [];
     title = `Supplier dues as on ${formatDateIN(to)}`;
     exportRows = rows.map((r) => ({ supplier: r.name, gstin: r.gstin, due: R(r.due_paise), oldest_due: r.oldest_due_date ? formatDateIN(r.oldest_due_date) : "", last_purchase: r.last_purchase ? formatDateIN(r.last_purchase) : "" }));
@@ -128,7 +127,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         r.oldest_due_date ? <span className={r.oldest_due_date < today ? "text-danger" : ""}>{formatDateIN(r.oldest_due_date)}{r.oldest_due_date < today && " (overdue)"}</span> : "", r.last_purchase ? formatDateIN(r.last_purchase) : ""])} />;
   } else if (tab === "valuation") {
     needsRange = false;
-    const { data, error } = await sb.rpc("stock_valuation", { p_store: ctx.store.id });
+    const { data, error } = await api.get(`/v1/stores/${ctx.store.id}/reports/stock-valuation`);
     const v = data as { rows: Array<{ category: string; products: number; qtyBase: number; costPaise: number; mrpPaise: number }>; costPaise: number; mrpPaise: number } | null;
     title = `Stock valuation ${ctx.store.code} as on ${formatDateIN(to)}`;
     exportRows = (v?.rows ?? []).map((r) => ({ category: r.category, products: r.products, units: r.qtyBase, at_cost: R(r.costPaise), at_mrp: R(r.mrpPaise) }));
@@ -138,7 +137,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         rows={(v?.rows ?? []).map((r) => [r.category, r.products, r.qtyBase, formatINR(r.costPaise), formatINR(r.mrpPaise)])} /></>);
   } else if (tab === "nonmoving") {
     needsRange = false;
-    const { data, error } = await sb.rpc("non_moving_stock", { p_store: ctx.store.id, p_days: days });
+    const { data, error } = await api.get(`/v1/stores/${ctx.store.id}/reports/non-moving`, { days });
     const rows = (data ?? []) as Array<{ name: string; manufacturer: string | null; packLabel: string; unitsPerPack: number; qtyBase: number; valuePaise: number; lastSold: string | null; nearestExpiry: string }>;
     title = `Non-moving stock ${ctx.store.code} (no sale in ${days} days)`;
     exportRows = rows.map((r) => ({ item: r.name, company: r.manufacturer, units: r.qtyBase, value_at_cost: R(r.valuePaise), last_sold: r.lastSold ? formatDateIN(r.lastSold) : "never", nearest_expiry: formatDateIN(r.nearestExpiry) }));

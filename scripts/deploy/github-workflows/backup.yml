@@ -1,7 +1,8 @@
 name: Nightly encrypted backup
-# A second copy outside Supabase's own daily backups: pg_dump at 02:30 IST, encrypted with a passphrase
+# A second copy outside the database host's own backups (Supabase Free has none): pg_dump at 02:30 IST, encrypted with a passphrase
 # only the owner knows, kept as a private workflow artifact for 30 days.
 # Restore: gpg -d medstar-YYYYMMDD.dump.gpg > medstar.dump && pg_restore --no-owner -d <target db url> medstar.dump
+# (plain Postgres target: run db/bootstrap/plain-postgres.sql first, so the roles and auth.uid() exist)
 on:
   schedule: [{ cron: "0 21 * * *" }]
   workflow_dispatch:
@@ -19,12 +20,12 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-17
       - name: Dump and encrypt
         env:
-          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          DB_URL: ${{ secrets.BACKUP_DATABASE_URL }}
           PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
           set -euo pipefail
           f="medstar-$(TZ=Asia/Kolkata date +%Y%m%d-%H%M).dump"
-          /usr/lib/postgresql/17/bin/pg_dump "$DB_URL" -Fc --no-owner --no-privileges -n public -n auth -n storage -f "$f"
+          /usr/lib/postgresql/17/bin/pg_dump "$DB_URL" -Fc --no-owner --no-privileges -n public -n app_auth -n medstar_meta -f "$f"
           gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase "$PASSPHRASE" -o "$f.gpg" "$f"
           rm "$f"; ls -lh "$f.gpg"
           echo "FILE=$f.gpg" >> "$GITHUB_ENV"

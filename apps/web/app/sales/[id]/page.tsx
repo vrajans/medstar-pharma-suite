@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { formatINR } from "@medstar/core";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { formatBillTime } from "@/components/pos/Receipt";
 import { ScheduleBadge } from "@/components/ScheduleBadge";
 import { LiveOnly, PageHeader, thCls } from "@/components/ui";
@@ -12,15 +12,13 @@ export default async function BillPage({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const ctx = await requireArea("/sales");
   if (ctx.mode === "demo") return <div className="mx-auto max-w-5xl p-6"><LiveOnly what="Bill details" /></div>;
-  const sb = await supabaseServer();
-  const [{ data: bill }, { data: lines }, { data: pays }, { data: rets }, { data: tax }, { data: lic }] = await Promise.all([
-    sb.from("sales_bills").select("*, customers(name, phone, gstin, address), pharmacists(name, reg_no), prescriptions(patient_name, prescriber_name, prescriber_reg_no)").eq("id", id).eq("store_id", ctx.store.id).maybeSingle(),
-    sb.from("v_bill_lines").select("*").eq("bill_id", id).order("id"),
-    sb.from("payments").select("mode, amount_paise, reference, created_at").eq("bill_id", id).order("id"),
-    sb.from("sales_returns").select("id, credit_note_no, returned_at, reason, refund_mode, total_paise").eq("bill_id", id).order("returned_at"),
-    sb.from("sales_bill_lines").select("id, hsn, gst_rate, taxable_paise, cgst_paise, sgst_paise, igst_paise").eq("bill_id", id),
-    sb.from("licences").select("number, valid_to").eq("store_id", ctx.store.id).ilike("kind", "Form 2%"),
+  const api = await serverApi();
+    const [{ data: detail }, { data: lic }] = await Promise.all([
+    api.get(`/v1/sales/${id}`, { storeId: ctx.store.id }),
+    api.get(`/v1/orgs/${ctx.org.orgId}/licences`, { storeId: ctx.store.id, kind: "Form 2" }),
   ]);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { bill, lines, payments: pays, returns: rets, tax } = (detail ?? { bill: null, lines: [], payments: [], returns: [], tax: [] }) as { bill: any; lines: any[]; payments: any[]; returns: any[]; tax: any[] };
   if (!bill) notFound();
   const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
   const billDay = new Date(new Date(bill.billed_at).getTime() + 5.5 * 3600_000).toISOString().slice(0, 10);

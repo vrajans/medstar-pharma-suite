@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { formatINR } from "@medstar/core";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { formatBillTime } from "@/components/pos/Receipt";
 import { LiveOnly, PageHeader, thCls } from "@/components/ui";
 
@@ -11,15 +11,8 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   const ctx = await requireArea("/sales");
   const sp = await searchParams;
   if (ctx.mode === "demo") return <div className="mx-auto max-w-6xl p-6"><PageHeader title="Sales" /><LiveOnly what="Bills, returns and cancellations" /></div>;
-  const sb = await supabaseServer();
-  let q = sb.from("sales_bills").select("id, invoice_no, provisional_no, billed_at, total_paise, status, needs_review, channel, customers(name, phone)")
-    .eq("store_id", ctx.store.id).order("billed_at", { ascending: false }).limit(100);
-  if (sp.q) q = q.ilike("invoice_no", `%${sp.q.replace(/[%,()]/g, "")}%`);
-  if (sp.date) {
-    const start = new Date(`${sp.date}T00:00:00+05:30`), end = new Date(start.getTime() + 86_400_000);
-    q = q.gte("billed_at", start.toISOString()).lt("billed_at", end.toISOString());
-  }
-  const { data } = await q;
+  const api = await serverApi();
+    const { data } = await api.get(`/v1/stores/${ctx.store.id}/sales`, { q: sp.q, date: sp.date });
   const bills = (data ?? []) as unknown as Array<{ id: string; invoice_no: string; provisional_no: string | null; billed_at: string; total_paise: number; status: string; needs_review: boolean; channel: string; customers: { name: string | null; phone: string } | null }>;
   const posted = bills.filter((b) => b.status === "posted");
 

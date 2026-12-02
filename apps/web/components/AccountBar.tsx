@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { selectStore } from "@/lib/actions";
-import { supabaseBrowser } from "@/lib/supabase";
+import { api } from "@/lib/api";
 import { clearOfflineShell } from "./ServiceWorker";
 import { ROLE_LABEL, type AppCtx } from "@/lib/types";
 
@@ -21,10 +21,10 @@ export function AccountBar({ ctx }: { ctx: AppCtx }) {
         </select>
       ) : ctx.store && <span className="text-brand-100">{ctx.store.code} · {ctx.store.name}</span>}
       {ctx.org && <span className="rounded bg-brand-700 px-2 py-0.5 text-xs">{ROLE_LABEL[ctx.org.role]}</span>}
-      <span className="text-brand-100">{ctx.email}</span>
+      <a href="/account" className="text-brand-100 hover:text-white hover:underline" title="Password, mobile number, signed-in devices">{ctx.email}</a>
       {ctx.mode === "live" && (
         <button className="rounded px-2 py-1 text-brand-100 hover:bg-brand-700 hover:text-white"
-          onClick={async () => { await supabaseBrowser()?.auth.signOut(); await clearOfflineShell(); router.replace("/login"); router.refresh(); }}>Sign out</button>
+          onClick={async () => { await api.post("/v1/auth/logout"); await clearOfflineShell(); router.replace("/login"); router.refresh(); }}>Sign out</button>
       )}
     </div>
   );

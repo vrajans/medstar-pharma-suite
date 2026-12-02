@@ -1,7 +1,9 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { supabaseBrowser } from "@/lib/supabase";
+import { isValidGstin } from "@medstar/core";
+import { api } from "@/lib/api";
+import { GST_STATES, PINCODE_RE } from "@/lib/india";
 import { ROLE_LABEL, type Role } from "@/lib/types";
 
 const input = "mt-1 w-full rounded border border-line px-2 py-1.5";
@@ -26,11 +28,6 @@ function useSubmit() {
   return { busy, run, note };
 }
 
-function sb() {
-  const c = supabaseBrowser();
-  if (!c) throw new Error("Demo mode — configure Supabase first");
-  return c;
-}
 
 export function PharmacistForm({ orgId, disabled }: { orgId: string; disabled?: boolean }) {
   const { busy, run, note } = useSubmit();
@@ -40,7 +37,7 @@ export function PharmacistForm({ orgId, disabled }: { orgId: string; disabled?: 
     <form className="grid grid-cols-3 gap-2 text-sm" onSubmit={(e) => { e.preventDefault(); void run(async () => {
       if (!/^[0-9]{4,6}$/.test(f.pin)) throw new Error("PIN must be 4–6 digits");
       if (f.pin !== f.pin2) throw new Error("PINs do not match");
-      const { error } = await sb().rpc("add_pharmacist", { p_org: orgId, p_name: f.name, p_council: f.council, p_reg_no: f.regNo, p_reg_valid_to: f.validTo || null, p_pin: f.pin });
+      const { error } = await api.post(`/v1/orgs/${orgId}/pharmacists`, { name: f.name, council: f.council, regNo: f.regNo, regValidTo: f.validTo || null, pin: f.pin });
       if (error) throw error;
       setF({ name: "", council: "", regNo: "", validTo: "", pin: "", pin2: "" });
       return "Pharmacist registered";
@@ -63,7 +60,7 @@ export function LicenceForm({ orgId, stores, disabled }: { orgId: string; stores
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((x) => ({ ...x, [k]: e.target.value }));
   return (
     <form className="grid grid-cols-5 gap-2 text-sm" onSubmit={(e) => { e.preventDefault(); void run(async () => {
-      const { error } = await sb().from("licences").insert({ org_id: orgId, store_id: f.storeId, kind: f.kind, number: f.number.trim(), valid_from: f.validFrom || null, valid_to: f.validTo || null });
+      const { error } = await api.post(`/v1/orgs/${orgId}/licences`, { storeId: f.storeId, kind: f.kind, number: f.number.trim(), validFrom: f.validFrom || null, validTo: f.validTo || null });
       if (error) throw error;
       setF((x) => ({ ...x, number: "", validFrom: "", validTo: "" }));
       return "Licence added";
@@ -92,9 +89,9 @@ export function InviteForm({ orgId, stores, canInviteOwner, disabled }: { orgId:
   const [link, setLink] = useState<string | null>(null);
   return (
     <form className="grid grid-cols-5 gap-2 text-sm" onSubmit={(e) => { e.preventDefault(); void run(async () => {
-      const { data, error } = await sb().rpc("invite_member", { p_org: orgId, p_email: email, p_role: role, p_store_ids: storeId === "all" ? null : [storeId], p_max_discount: Number(disc) || 0 });
+      const { data, error } = await api.post<{ token: string }>(`/v1/orgs/${orgId}/invitations`, { email, role, storeIds: storeId === "all" ? null : [storeId], maxDiscountPct: Number(disc) || 0 });
       if (error) throw error;
-      setLink(`${window.location.origin}/invite/${data}`);
+      setLink(`${window.location.origin}/invite/${data!.token}`);
       setEmail("");
       return "Invitation created — share the link below";
     }); }}>
@@ -120,8 +117,65 @@ export function MemberToggle({ orgId, userId, active }: { orgId: string; userId:
   return (
     <button disabled={busy} className="text-xs text-brand-700 underline disabled:opacity-50"
       onClick={() => void run(async () => {
-        const { error } = await sb().rpc("set_member_active", { p_org: orgId, p_user: userId, p_active: !active });
+        const { error } = await api.post(`/v1/orgs/${orgId}/members/${userId}/active`, { active: !active });
         if (error) throw error;
       })}>{active ? "Deactivate" : "Reactivate"}</button>
+  );
+}
+
+export interface StoreDefaults { stateCode: string; gstin: string | null; gstScheme: string }
+
+/** Add a branch. Defaults to the first store's state, GSTIN and scheme — the usual case of a second shop registered
+ *  as an additional place of business under the same GSTIN (one GST return, stock transfers on a delivery challan). */
+export function AddStoreForm({ orgId, defaults, existingCodes, disabled }: { orgId: string; defaults: StoreDefaults; existingCodes: string[]; disabled?: boolean }) {
+  const { busy, run, note } = useSubmit();
+  const blank = { code: "", name: "", stateCode: defaults.stateCode, gstScheme: defaults.gstScheme, gstin: defaults.gstin ?? "", address: "", pincode: "", phone: "" };
+  const [f, setF] = useState(blank);
+  const [open, setOpen] = useState(false);
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+    setF((x) => ({ ...x, [k]: k === "code" || k === "gstin" ? e.target.value.toUpperCase() : e.target.value }));
+  if (!open) return <button type="button" disabled={disabled} onClick={() => setOpen(true)} className="mt-3 rounded bg-brand-700 px-3 py-1.5 text-sm text-white disabled:opacity-50">Add branch</button>;
+  const sameGstin = !!f.gstin && f.gstin === defaults.gstin;
+  return (
+    <form className="mt-3 grid grid-cols-4 gap-3 border-t border-line pt-3 text-sm" onSubmit={(e) => { e.preventDefault(); void run(async () => {
+      if (!/^[A-Z0-9]{1,5}$/.test(f.code)) throw new Error("Store code: 1–5 letters/digits, printed on every invoice number (e.g. MS2)");
+      if (existingCodes.includes(f.code)) throw new Error(`Store code ${f.code} is already used`);
+      if (!f.name.trim()) throw new Error("Enter the branch name");
+      if (!/^\d{2}$/.test(f.stateCode)) throw new Error("Choose the state");
+      if (f.gstScheme === "regular" && !f.gstin) throw new Error("A regular GST dealer needs a GSTIN");
+      if (f.gstin && !isValidGstin(f.gstin)) throw new Error("GSTIN is not valid (checksum failed)");
+      if (f.gstin && f.gstin.slice(0, 2) !== f.stateCode) throw new Error("GSTIN state code does not match the selected state");
+      if (!f.address.trim()) throw new Error("Enter the address");
+      if (!PINCODE_RE.test(f.pincode)) throw new Error("Pincode must be 6 digits");
+      const { error } = await api.post(`/v1/orgs/${orgId}/stores`, { store: { ...f, gstin: f.gstin || null, phone: f.phone || null } });
+      if (error) throw error;
+      setF(blank); setOpen(false);
+      return `Branch ${f.code} added. Next: add its drug licence (Form 20/21) below, and give staff access in Team. Switch store from the top bar.`;
+    }); }}>
+      <label>Store code (invoice prefix)<input className={input} value={f.code} onChange={set("code")} maxLength={5} placeholder="MS2" /></label>
+      <label className="col-span-3">Branch name<input className={input} value={f.name} onChange={set("name")} placeholder="Medstar Pharmacy — Velachery" /></label>
+      <label>State
+        <select className={input} value={f.stateCode} onChange={set("stateCode")}>
+          <option value="">Select…</option>
+          {GST_STATES.map(([c, n]) => <option key={c} value={c}>{c} · {n}</option>)}
+        </select>
+      </label>
+      <label>GST scheme
+        <select className={input} value={f.gstScheme} onChange={set("gstScheme")}>
+          <option value="regular">Regular (Tax Invoice)</option>
+          <option value="composition">Composition (Bill of Supply)</option>
+        </select>
+      </label>
+      <label className="col-span-2">GSTIN<input className={input} value={f.gstin} onChange={set("gstin")} maxLength={15} />
+        <span className="text-xs text-muted">{sameGstin ? "Same GSTIN as your first store: add this address as an additional place of business on the GST portal. One combined GST return." : f.gstin ? "Separate GSTIN: separate GST returns; transfers to it need a tax invoice." : ""}</span></label>
+      <label className="col-span-2">Address<textarea className={input} rows={2} value={f.address} onChange={set("address")} /></label>
+      <label>Pincode<input className={input} value={f.pincode} onChange={set("pincode")} inputMode="numeric" maxLength={6} /></label>
+      <label>Phone<input className={input} value={f.phone} onChange={set("phone")} inputMode="tel" /></label>
+      <div className="col-span-4 flex gap-2">
+        <button disabled={busy} className="rounded bg-brand-700 px-3 py-1.5 text-white disabled:opacity-50">{busy ? "Adding…" : "Add branch"}</button>
+        <button type="button" onClick={() => setOpen(false)} className="rounded border border-line px-3 py-1.5">Cancel</button>
+      </div>
+      {note}
+    </form>
   );
 }

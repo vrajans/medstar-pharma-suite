@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import { formatDateIN, formatINR, GROUP_LABEL, type LedgerGroup } from "@medstar/core";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { LiveOnly, PageHeader } from "@/components/ui";
 import { AccountsNav, RangeForm, istToday } from "@/components/books";
 import { ExportButtons } from "@/components/ExportButtons";
@@ -37,8 +37,8 @@ export default async function BalanceSheetPage({ searchParams }: { searchParams:
   const asOf = sp.to ?? istToday();
   const scope = sp.scope === "store" ? "store" : "org";
   if (ctx.mode === "demo") return <div className="mx-auto max-w-6xl p-6"><PageHeader title="Balance sheet" /><AccountsNav active="/accounts/balance-sheet" /><LiveOnly what="Balance sheet" /></div>;
-  const sb = await supabaseServer();
-  const { data, error } = await sb.rpc("balance_sheet", { p_org: ctx.org.orgId, p_as_of: asOf, p_store: scope === "store" ? ctx.store.id : null });
+  const api = await serverApi();
+  const { data, error } = await api.get(`/v1/orgs/${ctx.org.orgId}/balance-sheet`, { asOf, storeId: scope === "store" ? ctx.store.id : undefined });
   const bs = data as BS | null;
   const exportRows = bs ? [
     ...[...bs.liabilities, ...bs.equity].map((i) => ({ side: "Liabilities & capital", group: GROUP_LABEL[i.grp as LedgerGroup] ?? "", ledger: i.name, amount: Number(i.amount) / 100 })),

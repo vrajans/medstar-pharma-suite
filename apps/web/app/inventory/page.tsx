@@ -1,6 +1,6 @@
 import { formatDateIN, formatINR, type DrugSchedule } from "@medstar/core";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { ScheduleBadge } from "@/components/ScheduleBadge";
 import { ButtonLink, LiveOnly, PageHeader, thCls } from "@/components/ui";
 
@@ -15,13 +15,8 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   const view = sp.view ?? "all";
   if (ctx.mode === "demo") return <div className="mx-auto max-w-6xl p-6"><PageHeader title="Inventory" /><LiveOnly what="Batch-wise inventory" /></div>;
-  const sb = await supabaseServer();
-  let q = sb.from("v_stock_by_batch").select("name, schedule, batch_no, expiry, qty_on_hand, pack_mrp_paise, status, days_to_expiry, value_at_cost_paise")
-    .eq("store_id", ctx.store.id).gt("qty_on_hand", 0).order("expiry").limit(1000);
-  if (view === "90") q = q.gte("days_to_expiry", 0).lte("days_to_expiry", 90).eq("status", "active");
-  if (view === "blocked") q = q.or("days_to_expiry.lt.0,status.neq.active");
-  if (sp.q) q = q.ilike("name", `%${sp.q.replace(/[%,()]/g, "")}%`);
-  const { data, error } = await q;
+  const api = await serverApi();
+  const { data, error } = await api.get(`/v1/stores/${ctx.store.id}/stock`, { view: view === "90" || view === "blocked" ? view : "all", q: sp.q });
   const rows = (data ?? []) as Row[];
   const value = rows.reduce((s, r) => s + Number(r.value_at_cost_paise), 0);
 
@@ -30,6 +25,8 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
       <PageHeader title="Inventory" sub={`${ctx.store.code} · ${rows.length} batch(es) · value at cost ${formatINR(value)}`}>
         <ButtonLink href="/inventory/transfers">Branch transfers</ButtonLink>
         <ButtonLink href="/inventory/adjustments">Adjustments</ButtonLink>
+        <ButtonLink href="/inventory/stock-take">Stock-take</ButtonLink>
+        <ButtonLink href="/inventory/labels">Labels</ButtonLink>
         <ButtonLink href="/inventory/recalls">Recalls</ButtonLink>
         <ButtonLink href="/purchase/returns">Return to distributor</ButtonLink>
         <ButtonLink href="/inventory/opening">Load opening stock</ButtonLink>

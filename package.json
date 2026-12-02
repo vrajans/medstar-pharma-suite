@@ -7,10 +7,13 @@
     "build": "turbo run build",
     "test": "turbo run test",
     "typecheck": "turbo run typecheck",
-    "db:start": "supabase start",
-    "db:reset": "supabase db reset",
-    "db:types": "supabase gen types typescript --local > packages/db/src/database.types.ts",
-    "db:test": "scripts/test-db.sh"
+    "db:start": "docker compose up -d db",
+    "db:test": "scripts/test-db.sh",
+    "dev:api": "pnpm --filter @medstar/api dev",
+    "dev:web": "pnpm --filter @medstar/web dev",
+    "db:migrate": "pnpm --filter @medstar/api migrate",
+    "db:seed": "pnpm --filter @medstar/api migrate -- --seed",
+    "test:api": "pnpm --filter @medstar/api test"
   },
   "devDependencies": {
     "turbo": "^2.11.12",

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { supabaseBrowser } from "@/lib/supabase";
+import { api } from "@/lib/api";
 import { formatBillTime } from "@/components/pos/Receipt";
 
 export function RecallForm({ orgId }: { orgId: string }) {
@@ -13,7 +13,7 @@ export function RecallForm({ orgId }: { orgId: string }) {
   return (
     <form className="grid grid-cols-3 gap-2 text-sm" onSubmit={async (e) => {
       e.preventDefault();
-      const { data, error } = await supabaseBrowser()!.rpc("create_recall", { p_org: orgId, p: f });
+      const { data, error } = await api.post(`/v1/orgs/${orgId}/recalls`, { p: f });
       if (error) { setMsg({ ok: false, text: error.message }); return; }
       setMsg({ ok: true, text: data.quarantined ? `${data.quarantined} batch(es) quarantined.` : "Recorded — no matching batch in stock right now (future GRNs are not auto-blocked; check before receiving)." });
       setF({ productName: "", manufacturer: "", batchNo: "", reason: "", source: "" });
@@ -37,8 +37,8 @@ export function RecallImpact({ recallId, canRelease }: { recallId: string; canRe
   const [imp, setImp] = useState<Impact | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const load = async () => {
-    const { data, error } = await supabaseBrowser()!.rpc("recall_impact", { p_recall: recallId });
-    if (error) setErr(error.message); else setImp(data as Impact);
+    const { data, error } = await api.get(`/v1/recalls/${recallId}/impact`);
+    if (error) setErr(error.message); else setImp(data as unknown as Impact);
   };
   useEffect(() => { void load(); }, [recallId]); // eslint-disable-line react-hooks/exhaustive-deps
   if (err) return <p className="text-danger">{err}</p>;
@@ -52,7 +52,7 @@ export function RecallImpact({ recallId, canRelease }: { recallId: string; canRe
             {canRelease && b.status === "recalled" && <button className="text-xs text-brand-700 underline" onClick={async () => {
               const reason = window.prompt("Why release this batch? (e.g. manufacturer withdrew the alert)");
               if (!reason) return;
-              const { error } = await supabaseBrowser()!.rpc("set_batch_status", { p_batch: b.batchId, p_status: "active", p_reason: reason });
+              const { error } = await api.post(`/v1/batches/${b.batchId}/status`, { status: "active", reason });
               if (error) setErr(error.message); else { await load(); router.refresh(); }
             }}>release</button>}
           </div>))}

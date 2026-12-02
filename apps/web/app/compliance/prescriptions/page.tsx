@@ -1,6 +1,6 @@
 import { formatDateIN } from "@medstar/core";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { LiveOnly, PageHeader, thCls } from "@/components/ui";
 import { ViewRx } from "./ViewRx";
 
@@ -10,13 +10,8 @@ export default async function PrescriptionsPage({ searchParams }: { searchParams
   const ctx = await requireArea("/compliance");
   const sp = await searchParams;
   if (ctx.mode === "demo") return <div className="mx-auto max-w-6xl p-6"><PageHeader title="Prescription archive" /><LiveOnly what="The prescription archive" /></div>;
-  const sb = await supabaseServer();
-  let q = sb.from("prescriptions").select("id, rx_date, created_at, patient_name, prescriber_name, prescriber_reg_no, image_path, verification_status, times_used, pharmacists:verified_by(name)")
-    .eq("org_id", ctx.org.orgId).order("created_at", { ascending: false }).limit(300);
-  if (sp.q) { const s = sp.q.replace(/[%,()]/g, ""); q = q.or(`patient_name.ilike.%${s}%,prescriber_name.ilike.%${s}%,prescriber_reg_no.ilike.%${s}%`); }
-  if (sp.from) q = q.gte("created_at", new Date(`${sp.from}T00:00:00+05:30`).toISOString());
-  if (sp.to) q = q.lt("created_at", new Date(new Date(`${sp.to}T00:00:00+05:30`).getTime() + 86_400_000).toISOString());
-  const { data, error } = await q;
+  const api = await serverApi();
+  const { data, error } = await api.get(`/v1/orgs/${ctx.org.orgId}/prescriptions`, { q: sp.q, from: sp.from, to: sp.to });
   const canView = ["owner", "admin", "pharmacist", "auditor"].includes(ctx.org.role);
   type Rx = { id: string; rx_date: string | null; created_at: string; patient_name: string | null; prescriber_name: string | null; prescriber_reg_no: string | null; image_path: string | null; verification_status: string; times_used: number; pharmacists: { name: string } | null };
 

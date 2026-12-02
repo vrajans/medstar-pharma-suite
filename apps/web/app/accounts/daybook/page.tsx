@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import { formatDateIN, formatINR } from "@medstar/core";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { LiveOnly, PageHeader, thCls } from "@/components/ui";
 import { AccountsNav, RangeForm, readRange, SOURCE_LABEL } from "@/components/books";
 import { ExportButtons } from "@/components/ExportButtons";
@@ -19,12 +19,8 @@ export default async function DayBookPage({ searchParams }: { searchParams: Prom
   const { from, to } = readRange({ from: sp.from ?? sp.to, to: sp.to });
   const scope = sp.scope === "store" ? "store" : "org";
   if (ctx.mode === "demo") return <div className="mx-auto max-w-6xl p-6"><PageHeader title="Day book" /><AccountsNav active="/accounts/daybook" /><LiveOnly what="Day book" /></div>;
-  const sb = await supabaseServer();
-  let q = sb.from("journal_entries").select("id, entry_date, source_type, narration, created_at, journal_lines(debit_paise, credit_paise, accounts(name))")
-    .eq("org_id", ctx.org.orgId).gte("entry_date", from).lte("entry_date", to).order("entry_date").order("created_at").limit(2000);
-  if (scope === "store") q = q.eq("store_id", ctx.store.id);
-  if (sp.source) q = q.eq("source_type", sp.source);
-  const { data, error } = await q;
+  const api = await serverApi();
+  const { data, error } = await api.get(`/v1/orgs/${ctx.org.orgId}/daybook`, { from, to, storeId: scope === "store" ? ctx.store.id : undefined, source: sp.source });
   const entries = (data ?? []) as unknown as Entry[];
   const total = entries.reduce((s, e) => s + e.journal_lines.reduce((t, l) => t + Number(l.debit_paise), 0), 0);
   const exportRows = entries.flatMap((e) => e.journal_lines.map((l, i) => ({

@@ -1,11 +1,11 @@
-import { formatINR, type BillTotals } from "@medstar/core";
+import { dosageText, formatINR, type BillTotals } from "@medstar/core";
 
 const IST = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true });
 /** Bills always show Indian Standard Time, whatever the counter PC's clock zone is. */
 export const formatBillTime = (d: Date) => IST.format(d).replace(/\//g, "-").replace(",", "");
 import type { StoreCtx } from "@/lib/types";
 
-export interface ReceiptLine { name: string; hsn: string; batchNo: string; expiry: string; qtyLabel: string; packMrpPaise: number; discountPct: number; amountPaise: number; schedule: string }
+export interface ReceiptLine { name: string; hsn: string; batchNo: string; expiry: string; qtyLabel: string; packMrpPaise: number; discountPct: number; amountPaise: number; schedule: string; dosage?: string; days?: number; baseLabel?: string }
 export interface ReceiptData {
   number: string;
   provisional: boolean;
@@ -48,6 +48,7 @@ export function Receipt({ r, duplicate }: { r: ReceiptData; duplicate?: boolean 
           <div>{l.name}{l.schedule !== "OTC" && ` [${l.schedule}]`}</div>
           <div className="flex justify-between"><span>HSN {l.hsn} B:{l.batchNo} E:{l.expiry.slice(5, 7)}/{l.expiry.slice(2, 4)}</span></div>
           <div className="flex justify-between"><span>{l.qtyLabel} × MRP {formatINR(l.packMrpPaise)}{l.discountPct ? ` -${l.discountPct}%` : ""}</span><span>{formatINR(l.amountPaise)}</span></div>
+          {l.dosage && <div>Dose: {l.dosage}{dosageText(l.dosage, "") !== l.dosage ? ` (${dosageText(l.dosage, "")})` : ""}{l.days ? ` × ${l.days} days` : ""}</div>}
         </div>
       ))}
       <hr className="my-1 border-black" />

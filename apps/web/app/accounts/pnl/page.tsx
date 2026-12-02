@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { formatDateIN, formatINR } from "@medstar/core";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { LiveOnly, PageHeader, thCls } from "@/components/ui";
 import { AccountsNav, RangeForm, readRange } from "@/components/books";
 import { ExportButtons } from "@/components/ExportButtons";
@@ -19,10 +19,10 @@ export default async function PnlPage({ searchParams }: { searchParams: Promise<
   const scope = sp.scope === "store" ? "store" : "org";
   const by = ["product", "category", "manufacturer"].includes(sp.by ?? "") ? sp.by! : "category";
   if (ctx.mode === "demo") return <div className="mx-auto max-w-6xl p-6"><PageHeader title="Profit & loss" /><AccountsNav active="/accounts/pnl" /><LiveOnly what="Profit & loss" /></div>;
-  const sb = await supabaseServer();
+  const api = await serverApi();
   const [plR, mR] = await Promise.all([
-    sb.rpc("profit_and_loss", { p_org: ctx.org.orgId, p_from: from, p_to: to, p_store: scope === "store" ? ctx.store.id : null }),
-    sb.rpc("margin_report", { p_store: ctx.store.id, p_from: from, p_to: to, p_by: by }),
+    api.get(`/v1/orgs/${ctx.org.orgId}/profit-and-loss`, { from, to, storeId: scope === "store" ? ctx.store.id : undefined }),
+    api.get(`/v1/stores/${ctx.store.id}/margin`, { from, to, by }),
   ]);
   const pl = plR.data as PL | null;
   const m = mR.data as Margin | null;

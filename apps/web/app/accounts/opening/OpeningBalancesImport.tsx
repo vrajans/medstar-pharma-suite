@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { formatINR, rupeesToPaise } from "@medstar/core";
 import { CsvImport, type ServerCheck } from "@/components/CsvImport";
-import { supabaseBrowser } from "@/lib/supabase";
+import { api } from "@/lib/api";
 import { inputCls } from "@/components/ui";
 
 interface Row { type: "customer" | "supplier"; phone: string; name: string; amountPaise: number }
@@ -32,8 +32,8 @@ export function OpeningBalancesImport({ storeId, defaultDate }: { storeId: strin
   const [asOf, setAsOf] = useState(defaultDate);
   const [key] = useState(() => crypto.randomUUID());
   const call = async (rows: Row[], dry: boolean): Promise<ServerCheck> => {
-    const { data, error } = await supabaseBrowser()!.rpc("post_opening_balances", { p: { idempotencyKey: key, storeId, asOf, dryRun: dry, rows } });
-    if (error) throw error;
+    const { data, error } = await api.post("/v1/opening-balances", { p: { idempotencyKey: key, storeId, asOf, dryRun: dry, rows } });
+    if (error) throw new Error(error.message);
     if (data.duplicate) return { errors: [], summary: "This file was already loaded." };
     return {
       dryRun: data.dryRun, errors: data.errors ?? [], warnings: data.warnings ?? [],

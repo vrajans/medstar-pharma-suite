@@ -1,7 +1,8 @@
-name: Deploy database (Supabase production)
-# Applies new migrations in supabase/migrations to the hosted project.
-# Runs after CI passes on main, only when migrations changed, and waits for approval
-# on the "production" environment (Settings → Environments → production → Required reviewers).
+name: Deploy database (production)
+# Applies new migrations in supabase/migrations with the MedStar migrator — works for Supabase or any Postgres.
+# Runs after CI passes on main and waits for approval on the "production" environment
+# (Settings → Environments → production → Required reviewers).
+# Secret MIGRATION_DATABASE_URL: an owner-level connection (Supabase: the postgres user, Session pooler or direct connection).
 on:
   workflow_run:
     workflows: [CI]
@@ -16,18 +17,16 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     environment: production
-    env:
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-      SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
     steps:
       - uses: actions/checkout@v4
         with: { ref: "${{ github.event.workflow_run.head_sha || github.sha }}" }
-      - uses: supabase/setup-cli@v1
-        with: { version: latest }
-      - name: Link project
-        run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile --filter @medstar/api...
       - name: Show pending migrations
-        run: supabase migration list
-      - name: Apply migrations (never runs seed.sql)
-        run: supabase db push
+        env: { MIGRATION_DATABASE_URL: "${{ secrets.MIGRATION_DATABASE_URL }}" }
+        run: pnpm --filter @medstar/api migrate -- --dry-run
+      - name: Apply migrations (never loads seed.sql)
+        env: { MIGRATION_DATABASE_URL: "${{ secrets.MIGRATION_DATABASE_URL }}", NODE_ENV: production }
+        run: pnpm --filter @medstar/api migrate

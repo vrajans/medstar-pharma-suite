@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { formatDateIN, formatINR, uqcFor, type Gstr1Data } from "@medstar/core";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { LiveOnly, PageHeader, thCls } from "@/components/ui";
 import { GstNav } from "@/components/books";
 import { ExportButtons } from "@/components/ExportButtons";
@@ -30,8 +30,8 @@ export default async function Gstr1Page({ searchParams }: { searchParams: Promis
   if (ctx.store.gstScheme === "composition") redirect("/gst/composition");
   const p = readPeriod(await searchParams, previousMonth());
   if (ctx.mode === "demo") return <div className="mx-auto max-w-6xl p-6"><PageHeader title="GSTR-1" /><GstNav active="/gst/gstr1" composition={false} /><LiveOnly what="GSTR-1" /></div>;
-  const sb = await supabaseServer();
-  const { data, error } = await sb.rpc("gstr1", { p_store: ctx.store.id, p_from: p.from, p_to: p.to });
+  const api = await serverApi();
+  const { data, error } = await api.get(`/v1/stores/${ctx.store.id}/gstr1`, { from: p.from, to: p.to });
   const g = data as Gstr1Data | null;
   const money = (v: number) => formatINR(Number(v));
   const flat = g ? [

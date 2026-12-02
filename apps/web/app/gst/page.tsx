@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { formatINR, gstQuarter, monthRange, setOffGst, type CompositionData, type Gstr3bData } from "@medstar/core";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { LiveOnly, PageHeader } from "@/components/ui";
 import { GstNav, istToday } from "@/components/books";
 
@@ -13,7 +13,7 @@ export default async function GstPage() {
   const today = istToday();
   const prevMonth = (() => { const d = new Date(`${today.slice(0, 7)}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); })();
   if (ctx.mode === "demo") return <div className="mx-auto max-w-6xl p-6"><PageHeader title="GST" /><GstNav active="/gst" composition={composition} /><LiveOnly what="GST returns" /></div>;
-  const sb = await supabaseServer();
+  const api = await serverApi();
 
   const due = composition
     ? [["CMP-08", "18th of the month after each quarter"], ["GSTR-4", "30 April after the financial year"]]
@@ -22,7 +22,7 @@ export default async function GstPage() {
   let card: React.ReactNode = null;
   if (composition) {
     const q = gstQuarter(today);
-    const { data, error } = await sb.rpc("composition_summary", { p_store: ctx.store.id, p_from: q.from, p_to: today });
+    const { data, error } = await api.get(`/v1/stores/${ctx.store.id}/composition`, { from: q.from, to: today });
     const c = data as CompositionData | null;
     card = error ? <p className="text-danger">{error.message}</p> : c && (
       <div className="grid grid-cols-3 gap-4">
@@ -32,7 +32,7 @@ export default async function GstPage() {
       </div>);
   } else {
     const r = monthRange(prevMonth);
-    const { data, error } = await sb.rpc("gstr3b", { p_store: ctx.store.id, p_from: r.from, p_to: r.to });
+    const { data, error } = await api.get(`/v1/stores/${ctx.store.id}/gstr3b`, { from: r.from, to: r.to });
     const b = data as Gstr3bData | null;
     const s = b ? setOffGst(b.outwardTaxable, b.itc) : null;
     card = error ? <p className="text-danger">{error.message}</p> : b && s && (

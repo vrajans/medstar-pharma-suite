@@ -1,6 +1,6 @@
 import { formatDateIN, formatINR } from "@medstar/core";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { ButtonLink, LiveOnly, PageHeader, thCls } from "@/components/ui";
 import { DistributorForm, SupplierPayment } from "./forms";
 
@@ -9,11 +9,10 @@ export const metadata = { title: "Purchase · MedStar" };
 export default async function PurchasePage() {
   const ctx = await requireArea("/purchase");
   if (ctx.mode === "demo") return <div className="mx-auto max-w-6xl p-6"><PageHeader title="Purchase" /><LiveOnly what="Purchase & GRN" /></div>;
-  const sb = await supabaseServer();
+  const api = await serverApi();
   const [{ data: grns }, { data: dists }] = await Promise.all([
-    sb.from("purchase_invoices").select("id, supplier_invoice_no, supplier_invoice_date, total_paise, due_date, inter_state, created_at, distributors(name)")
-      .eq("store_id", ctx.store.id).order("created_at", { ascending: false }).limit(50),
-    sb.from("v_supplier_balances").select("*").eq("org_id", ctx.org.orgId).order("name"),
+    api.get(`/v1/stores/${ctx.store.id}/purchases`, { limit: 50 }),
+    api.get(`/v1/orgs/${ctx.org.orgId}/supplier-balances`),
   ]);
   const today = new Date().toISOString().slice(0, 10);
   return (

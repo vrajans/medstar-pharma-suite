@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatDateIN } from "@medstar/core";
-import { supabaseBrowser } from "@/lib/supabase";
+import { api } from "@/lib/api";
 import { inputCls } from "@/components/ui";
 
 /** Suggest the last day of the previous month. */
@@ -19,7 +19,7 @@ export function LockForm({ orgId, current, isOwner }: { orgId: string; current: 
   const unlocking = !!current && (until === "" || until < current);
   const submit = async (value: string | null) => {
     setMsg(null);
-    const { error } = await supabaseBrowser()!.rpc("set_period_lock", { p_org: orgId, p_until: value, p_reason: reason || null });
+    const { error } = await api.post(`/v1/orgs/${orgId}/period-lock`, { until: value || null, reason: reason || null });
     if (error) { setMsg({ ok: false, text: error.message }); return; }
     setMsg({ ok: true, text: value ? `Books locked up to ${formatDateIN(value)}` : "Lock removed" }); setReason(""); router.refresh();
   };

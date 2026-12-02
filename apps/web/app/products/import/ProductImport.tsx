@@ -1,7 +1,7 @@
 "use client";
 import { parseProductRow, type ProductImportRow } from "@medstar/core";
 import { CsvImport, type ServerCheck } from "@/components/CsvImport";
-import { supabaseBrowser } from "@/lib/supabase";
+import { api } from "@/lib/api";
 
 const TEMPLATE = [
   ["name", "manufacturer", "composition", "dosage_form", "category", "hsn", "schedule", "rx_required", "habit_forming", "cold_chain", "pack_label", "base_unit", "units_per_pack", "barcode", "reorder_level", "rack", "gst_override", "online"],
@@ -12,7 +12,7 @@ const TEMPLATE = [
 
 export function ProductImport({ orgId }: { orgId: string }) {
   const call = async (rows: ProductImportRow[], dry: boolean): Promise<ServerCheck> => {
-    const { data, error } = await supabaseBrowser()!.rpc("import_products", { p_org: orgId, p_rows: rows, p_dry_run: dry });
+    const { data, error } = await api.post<any>(`/v1/orgs/${orgId}/products/import`, { rows, dryRun: dry }, { timeoutMs: 120_000 }); // eslint-disable-line @typescript-eslint/no-explicit-any
     if (error) throw error;
     const verb = dry ? "Will" : "Done:";
     return { ...data, summary: `${verb} create ${data.created} and update ${data.updated} product(s)${data.errors.length ? ` — fix ${data.errors.length} error(s) first` : ""}` };

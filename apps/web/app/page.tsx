@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { daysBetween, formatDateIN, formatINR } from "@medstar/core";
 import { DEMO_PRODUCTS } from "@/lib/demo-data";
 import { getAppContext } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 
 interface Alert { kind: string; name: string; number: string; valid_to: string; days_left: number; store_name: string | null }
 
@@ -17,21 +17,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   let salesToday = 0, billsToday = 0, alerts: Alert[] = [];
   let expiringCount = 0, blockedCount = 0, stockValue = 0;
   if (ctx.mode === "live" && ctx.store) {
-    const sb = await supabaseServer();
-    const startIST = new Date(`${new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10)}T00:00:00+05:30`).toISOString();
-    const [bills, al, stock] = await Promise.all([
-      sb.from("sales_bills").select("total_paise").eq("store_id", ctx.store.id).eq("status", "posted").gte("billed_at", startIST),
-      sb.from("v_licence_alerts").select("kind, name, number, valid_to, days_left, store_name").order("valid_to"),
-      sb.from("v_stock_by_batch").select("qty_on_hand, days_to_expiry, status, value_at_cost_paise").eq("store_id", ctx.store.id),
-    ]);
-    billsToday = bills.data?.length ?? 0;
-    salesToday = (bills.data ?? []).reduce((s, b) => s + Number(b.total_paise), 0);
-    alerts = (al.data ?? []) as Alert[];
-    for (const b of stock.data ?? []) {
-      if (b.qty_on_hand <= 0) continue;
-      if (b.status !== "active" || b.days_to_expiry < 0) blockedCount++;
-      else if (b.days_to_expiry <= 60) expiringCount++;
-      if (b.status === "active") stockValue += Number(b.value_at_cost_paise);
+    const api = await serverApi();
+        const { data: d } = await api.get<{ billsToday: number; salesTodayPaise: number; expiringCount: number; blockedCount: number; stockValuePaise: number; alerts: Alert[] }>(`/v1/stores/${ctx.store.id}/dashboard`);
+    if (d) {
+      billsToday = d.billsToday; salesToday = d.salesTodayPaise; alerts = d.alerts;
+      expiringCount = d.expiringCount; blockedCount = d.blockedCount; stockValue = d.stockValuePaise;
     }
   } else {
     const batches = DEMO_PRODUCTS.flatMap((p) => p.batches.map((b) => ({ ...b, product: p })));

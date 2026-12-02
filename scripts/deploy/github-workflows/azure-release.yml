@@ -1,0 +1,49 @@
+# Copy to .github/workflows/azure-release.yml. Set up once with: pwsh scripts/azure/setup-github-oidc.ps1 -Repo <owner/repo>
+# No passwords are stored in GitHub: Azure trusts GitHub's short-lived token for the 'production' environment,
+# and that environment requires your approval before anything runs.
+name: Release to Azure
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing image tag to roll back/forward to (leave empty to build this commit)'
+        required: false
+  push:
+    tags: ['v*']
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: azure-release
+  cancel-in-progress: false
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Install the Container Apps CLI extension
+        run: az extension add --name containerapp --upgrade --yes
+      - name: Release
+        shell: pwsh
+        run: |
+          $tag = '${{ github.event.inputs.tag }}'
+          if ($tag) {
+            ./scripts/azure/release.ps1 -EnvName '${{ vars.MEDSTAR_ENV }}' -ResourceGroup '${{ vars.AZURE_RESOURCE_GROUP }}' -Tag $tag -SkipBuild -Yes
+          } else {
+            ./scripts/azure/release.ps1 -EnvName '${{ vars.MEDSTAR_ENV }}' -ResourceGroup '${{ vars.AZURE_RESOURCE_GROUP }}' -LocalDocker -Yes
+          }

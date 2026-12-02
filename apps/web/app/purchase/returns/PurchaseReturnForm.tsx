@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatDateIN, formatINR, type DrugSchedule } from "@medstar/core";
-import { supabaseBrowser } from "@/lib/supabase";
+import { api } from "@/lib/api";
 import { ScheduleBadge } from "@/components/ScheduleBadge";
 
 export interface ReturnableBatch {
@@ -30,7 +30,7 @@ export function PurchaseReturnForm({ storeId, distributors, batches, defaultDist
 
   const submit = async () => {
     setBusy(true); setMsg(null);
-    const { data, error } = await supabaseBrowser()!.rpc("post_purchase_return", { p: {
+    const { data, error } = await api.post("/v1/purchase-returns", { p: {
       idempotencyKey: key, storeId, distributorId: dist, reason, note, lines: chosen.map(({ b, q }) => ({ batchId: b.batchId, qtyBase: q })),
     } });
     setBusy(false);

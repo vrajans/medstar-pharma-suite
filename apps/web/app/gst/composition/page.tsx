@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { formatDateIN, formatINR, fyStart, gstQuarter, type CompositionData } from "@medstar/core";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { LiveOnly, PageHeader, thCls } from "@/components/ui";
 import { GstNav, istToday } from "@/components/books";
 import { ExportButtons } from "@/components/ExportButtons";
@@ -26,9 +26,9 @@ export default async function CompositionPage({ searchParams }: { searchParams: 
   const range = view === "gstr4" ? { from: `${fy}-04-01`, to: `${fy + 1}-03-31`, label: `FY ${fy}-${String((fy + 1) % 100).padStart(2, "0")}` } : q;
 
   if (ctx.mode === "demo") return <div className="mx-auto max-w-6xl p-6"><PageHeader title="CMP-08 / GSTR-4" /><GstNav active="/gst/composition" composition={composition} /><LiveOnly what="Composition returns" /></div>;
-  const sb = await supabaseServer();
+  const api = await serverApi();
   const branches = ctx.store.gstin ? ctx.org.stores.filter((x) => x.gstin === ctx.store.gstin).map((x) => x.code) : [ctx.store.code];
-  const { data, error } = await sb.rpc("composition_summary", { p_store: ctx.store.id, p_from: range.from, p_to: range.to < today ? range.to : today, p_rate_pct: 1 });
+  const { data, error } = await api.get(`/v1/stores/${ctx.store.id}/composition`, { from: range.from, to: range.to < today ? range.to : today, ratePct: 1 });
   const c = data as CompositionData | null;
   const m = (v: number) => formatINR(Number(v));
   const exportRows = c ? [

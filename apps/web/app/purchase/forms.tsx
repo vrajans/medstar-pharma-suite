@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatINR, isValidGstin, rupeesToPaise } from "@medstar/core";
-import { supabaseBrowser } from "@/lib/supabase";
+import { api } from "@/lib/api";
 import { GST_STATES } from "@/lib/india";
 import { inputCls } from "@/components/ui";
 
@@ -18,9 +18,9 @@ export function DistributorForm({ orgId }: { orgId: string }) {
       if (f.gstin && !isValidGstin(f.gstin)) { setMsg({ ok: false, text: "GSTIN is not valid" }); return; }
       const state = f.gstin ? f.gstin.slice(0, 2) : f.stateCode;
       if (!state) { setMsg({ ok: false, text: "Choose the distributor's state (or enter a GSTIN)" }); return; }
-      const { error } = await supabaseBrowser()!.from("distributors").insert({
-        org_id: orgId, name: f.name.trim(), gstin: f.gstin || null, state_code: state, drug_licence_no: f.licence.trim(),
-        drug_licence_valid_to: f.licenceTo || null, credit_days: Number(f.creditDays) || 0, phone: f.phone || null,
+      const { error } = await api.post(`/v1/orgs/${orgId}/distributors`, {
+        name: f.name.trim(), gstin: f.gstin || null, stateCode: state, drugLicenceNo: f.licence.trim(),
+        drugLicenceValidTo: f.licenceTo || null, creditDays: Number(f.creditDays) || 0, phone: f.phone || null,
       });
       if (error) { setMsg({ ok: false, text: error.message }); return; }
       setF({ name: "", gstin: "", stateCode: "", licence: "", licenceTo: "", creditDays: "30", phone: "" });
@@ -55,7 +55,7 @@ export function SupplierPayment({ storeId, distributorId, name, duePaise }: { st
       e.preventDefault(); setErr(null);
       let paise: number;
       try { paise = rupeesToPaise(amount); } catch { setErr("Enter an amount"); return; }
-      const { error } = await supabaseBrowser()!.rpc("post_supplier_payment", { p: { idempotencyKey: key, storeId, distributorId, amountPaise: paise, mode, reference: ref } });
+      const { error } = await api.post("/v1/supplier-payments", { p: { idempotencyKey: key, storeId, distributorId, amountPaise: paise, mode, reference: ref } });
       if (error) { setErr(error.message); return; }
       setOpen(false); router.refresh();
     }}>

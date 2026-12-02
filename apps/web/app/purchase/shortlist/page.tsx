@@ -1,7 +1,8 @@
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { LiveOnly, PageHeader } from "@/components/ui";
 import { PoActions, ShortList, type PoPrint, type Suggestion, type Supplier } from "./forms";
+import { RequestsTable, type CustomerRequest } from "@/components/RequestsTable";
 
 export const metadata = { title: "Short list & orders · MedStar" };
 
@@ -13,15 +14,16 @@ interface PoRow {
 export default async function ShortListPage() {
   const ctx = await requireArea("/purchase");
   if (ctx.mode === "demo") return <div className="mx-auto max-w-6xl p-6"><PageHeader title="Short list & orders" /><LiveOnly what="Short list" /></div>;
-  const sb = await supabaseServer();
+  const api = await serverApi();
   const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
-  const [sug, dist, pos, lic] = await Promise.all([
-    sb.rpc("reorder_suggestions", { p_store: ctx.store.id, p_days: 30 }),
-    sb.from("distributors").select("id, name, phone, drug_licence_valid_to, is_active").eq("org_id", ctx.org.orgId).eq("is_active", true).order("name"),
-    sb.from("purchase_orders").select("id, po_no, status, created_at, distributor_id, purchase_order_lines(qty_packs, expected_rate_paise, products(name, manufacturer, pack_label))")
-      .eq("store_id", ctx.store.id).order("created_at", { ascending: false }).limit(50),
-    sb.from("licences").select("number, valid_to").eq("store_id", ctx.store.id).ilike("kind", "Form 2%"),
+  const [sug, dist, pos, lic, reqs] = await Promise.all([
+    api.get(`/v1/stores/${ctx.store.id}/reorder-suggestions`, { days: 30 }),
+    api.get(`/v1/orgs/${ctx.org.orgId}/distributors`, { active: "true" }),
+    api.get(`/v1/stores/${ctx.store.id}/purchase-orders`),
+    api.get(`/v1/orgs/${ctx.org.orgId}/licences`, { storeId: ctx.store.id, kind: "Form 2" }),
+    api.get(`/v1/stores/${ctx.store.id}/customer-requests`),
   ]);
+  const requests = ((reqs.data ?? []) as unknown as CustomerRequest[]).filter((r) => r.status === "open" || r.status === "ordered");
   const suppliers: Supplier[] = (dist.data ?? []).map((d) => ({ id: d.id, name: d.name, phone: d.phone, licenceOk: !d.drug_licence_valid_to || d.drug_licence_valid_to >= today }));
   const store = { ...ctx.store, drugLicences: (lic.data ?? []).filter((l) => !l.valid_to || l.valid_to >= today).map((l) => l.number) };
   const orders = (pos.data ?? []) as unknown as PoRow[];
@@ -35,6 +37,11 @@ export default async function ShortListPage() {
       <PageHeader title="Short list & purchase orders" sub={`${ctx.store.code} · items below their reorder level or below the last 30 days' sales, grouped by the supplier you last bought from`} />
       {sug.error && <p className="text-danger">{sug.error.message}</p>}
       <ShortList storeId={ctx.store.id} suggestions={(sug.data ?? []) as Suggestion[]} suppliers={suppliers} store={store} orgName={ctx.org.orgName} />
+      <section>
+        <h2 className="mb-1 font-semibold">Customer requests to order ({requests.length})</h2>
+        <p className="mb-2 text-xs text-muted">From the counter short book (F6). Add these to the order above; mark them Ordered so the counter knows.</p>
+        <RequestsTable rows={requests} storeName={ctx.store.name} />
+      </section>
       <section>
         <h2 className="mb-2 font-semibold">Recent orders</h2>
         <div className="overflow-auto rounded-lg border border-line bg-surface">

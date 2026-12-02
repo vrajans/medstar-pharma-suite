@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { SCHEDULE_INFO } from "@medstar/core";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { PageHeader } from "@/components/ui";
 
 const DEMO_H1 = [
@@ -14,15 +14,10 @@ export default async function CompliancePage() {
 
   let counts = { h1: 0, x: 0, ndps: 0, rx: 0, recalled: 0 };
   if (ctx.mode === "live") {
-    const sb = await supabaseServer();
+    const api = await serverApi();
     const monthStart = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 8) + "01";
-    const c = async (sch: string) => (await sb.from("schedule_register").select("id", { count: "exact", head: true }).eq("store_id", ctx.store.id).eq("schedule", sch).gte("entry_date", monthStart)).count ?? 0;
-    const [h1, x, ndps, rx, recalled] = await Promise.all([
-      c("H1"), c("X"), c("NDPS"),
-      sb.from("prescriptions").select("id", { count: "exact", head: true }).eq("org_id", ctx.org.orgId).gte("created_at", monthStart).then((r) => r.count ?? 0),
-      sb.from("batches").select("id", { count: "exact", head: true }).eq("store_id", ctx.store.id).in("status", ["recalled", "nsq", "quarantined"]).gt("qty_on_hand", 0).then((r) => r.count ?? 0),
-    ]);
-    counts = { h1, x, ndps, rx, recalled };
+    const { data: s } = await api.get(`/v1/stores/${ctx.store.id}/compliance/summary`, { orgId: ctx.org.orgId, since: monthStart });
+    if (s) counts = { h1: s.registers.H1 ?? 0, x: s.registers.X ?? 0, ndps: s.registers.NDPS ?? 0, rx: s.prescriptions, recalled: s.blockedBatches };
   }
 
   const cards: Array<{ href: string; title: string; text: string; show?: boolean }> = [

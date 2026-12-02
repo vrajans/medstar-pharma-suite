@@ -1,6 +1,6 @@
 import { formatDateIN } from "@medstar/core";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { LiveOnly, PageHeader, thCls } from "@/components/ui";
 import { GstNav, istToday } from "@/components/books";
 
@@ -10,12 +10,9 @@ export default async function RatesPage() {
   const ctx = await requireArea("/gst");
   const composition = ctx.store.gstScheme === "composition";
   if (ctx.mode === "demo") return <div className="mx-auto max-w-5xl p-6"><PageHeader title="GST rates" /><GstNav active="/gst/rates" composition={composition} /><LiveOnly what="GST rate table" /></div>;
-  const sb = await supabaseServer();
+  const api = await serverApi();
   const today = istToday();
-  const [rates, overrides] = await Promise.all([
-    sb.from("tax_rates").select("id, hsn_prefix, rate, effective_from, effective_to, note").order("hsn_prefix").order("effective_from", { ascending: false }),
-    sb.from("products").select("id, name, hsn, gst_rate_override").eq("org_id", ctx.org.orgId).not("gst_rate_override", "is", null).order("name").limit(500),
-  ]);
+  const [rates, overrides] = await Promise.all([api.get("/v1/tax-rates"), api.get(`/v1/orgs/${ctx.org.orgId}/gst-overrides`)]);
   return (
     <div className="mx-auto max-w-5xl space-y-4 p-6">
       <PageHeader title="GST rate table" sub="Effective-dated: a bill always uses the rate in force on its date, so old bills reprint correctly after a rate change" />

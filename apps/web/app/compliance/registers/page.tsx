@@ -1,6 +1,6 @@
 import { formatDateIN } from "@medstar/core";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { LiveOnly, PageHeader, thCls } from "@/components/ui";
 import { ExportButtons } from "@/components/ExportButtons";
 
@@ -15,11 +15,8 @@ export default async function RegistersPage({ searchParams }: { searchParams: Pr
   const to = sp.to ?? istToday();
   const from = sp.from ?? to.slice(0, 8) + "01";
   if (ctx.mode === "demo") return <div className="mx-auto max-w-6xl p-6"><PageHeader title="Registers" /><LiveOnly what="Statutory registers" /></div>;
-  const sb = await supabaseServer();
-  let q = sb.from("schedule_register").select("id, entry_date, invoice_no, patient_name, patient_address, prescriber_name, prescriber_reg_no, prescriber_address, product_name, batch_no, qty_base, created_at")
-    .eq("store_id", ctx.store.id).eq("schedule", sch).gte("entry_date", from).lte("entry_date", to).order("entry_date").order("id").limit(5000);
-  if (sp.q) { const s = sp.q.replace(/[%,()]/g, ""); q = q.or(`patient_name.ilike.%${s}%,prescriber_name.ilike.%${s}%,product_name.ilike.%${s}%,invoice_no.ilike.%${s}%`); }
-  const { data, error } = await q;
+  const api = await serverApi();
+  const { data, error } = await api.get(`/v1/stores/${ctx.store.id}/schedule-register`, { schedule: sch, from, to, q: sp.q });
   const rows = (data ?? []).map((r) => ({
     date: formatDateIN(r.entry_date), doc: r.invoice_no, patient: `${r.patient_name}, ${r.patient_address}`,
     prescriber: `${r.prescriber_name} (${r.prescriber_reg_no})${r.prescriber_address ? `, ${r.prescriber_address}` : ""}`,

@@ -1,5 +1,5 @@
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { formatBillTime } from "@/components/pos/Receipt";
 import { LiveOnly, PageHeader, thCls } from "@/components/ui";
 import { ExportButtons } from "@/components/ExportButtons";
@@ -14,14 +14,10 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   if (ctx.mode === "demo") return <div className="mx-auto max-w-6xl p-6"><PageHeader title="Audit log" /><LiveOnly what="The audit log" /></div>;
   if (!["owner", "admin", "auditor"].includes(ctx.org.role)) return <div className="mx-auto max-w-6xl p-6"><PageHeader title="Audit log" /><p className="text-sm text-danger">Only owners, admins and auditors can see the audit log.</p></div>;
-  const sb = await supabaseServer();
-  let q = sb.from("audit_log").select("id, created_at, user_id, action, entity, entity_id, details").eq("org_id", ctx.org.orgId).order("id", { ascending: false }).limit(500);
-  if (sp.action) q = q.eq("action", sp.action);
-  if (sp.from) q = q.gte("created_at", new Date(`${sp.from}T00:00:00+05:30`).toISOString());
-  if (sp.to) q = q.lt("created_at", new Date(new Date(`${sp.to}T00:00:00+05:30`).getTime() + 86_400_000).toISOString());
-  const [{ data }, { data: invites }] = await Promise.all([q, sb.from("invitations").select("accepted_by, email").eq("org_id", ctx.org.orgId).not("accepted_by", "is", null)]);
-  const who = (uid: string | null) => !uid ? "system" : uid === ctx.userId ? (ctx.email ?? "you") : invites?.find((i) => i.accepted_by === uid)?.email ?? uid.slice(0, 8) + "…";
-  const rows = (data ?? []).map((r) => ({ when: formatBillTime(new Date(r.created_at)), user: who(r.user_id), action: r.action, entity: `${r.entity}${r.entity_id ? ` · ${r.entity_id.slice(0, 18)}` : ""}`, details: r.details ? JSON.stringify(r.details) : "" }));
+  const api = await serverApi();
+  const { data } = await api.get(`/v1/orgs/${ctx.org.orgId}/audit-log`, { action: sp.action, from: sp.from, to: sp.to });
+  const who = (uid: string | null, email?: string | null) => !uid ? "system" : uid === ctx.userId ? (ctx.email ?? "you") : email ?? uid.slice(0, 8) + "…";
+  const rows = (data ?? []).map((r) => ({ when: formatBillTime(new Date(r.created_at)), user: who(r.user_id, r.user_email), action: r.action, entity: `${r.entity}${r.entity_id ? ` · ${r.entity_id.slice(0, 18)}` : ""}`, details: r.details ? JSON.stringify(r.details) : "" }));
 
   return (
     <div className="mx-auto max-w-7xl space-y-3 p-6">

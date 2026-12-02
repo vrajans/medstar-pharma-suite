@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { CREATABLE_GROUPS, GROUP_LABEL } from "@medstar/core";
-import { supabaseBrowser } from "@/lib/supabase";
+import { api } from "@/lib/api";
 import { inputCls } from "@/components/ui";
 
 export function AddLedger({ orgId }: { orgId: string }) {
@@ -13,7 +13,7 @@ export function AddLedger({ orgId }: { orgId: string }) {
   return (
     <form className="flex flex-wrap items-end gap-2 text-sm" onSubmit={async (e) => {
       e.preventDefault(); setMsg(null);
-      const { error } = await supabaseBrowser()!.rpc("create_account", { p_org: orgId, p_name: name, p_grp: grp });
+      const { error } = await api.post(`/v1/orgs/${orgId}/accounts`, { name, grp });
       if (error) { setMsg({ ok: false, text: error.message }); return; }
       setMsg({ ok: true, text: `Added “${name.trim()}”` }); setName(""); router.refresh();
     }}>
@@ -32,7 +32,7 @@ export function EditLedger({ id, name, active }: { id: string; name: string; act
   const [err, setErr] = useState<string | null>(null);
   const save = async (nextActive: boolean) => {
     setErr(null);
-    const { error } = await supabaseBrowser()!.rpc("update_account", { p_account: id, p_name: v, p_active: nextActive });
+    const { error } = await api.patch(`/v1/accounts/${id}`, { name: v, active: nextActive });
     if (error) setErr(error.message); else router.refresh();
   };
   return (

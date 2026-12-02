@@ -1,6 +1,6 @@
 import { formatDateIN, formatINR } from "@medstar/core";
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { LiveOnly, PageHeader, thCls } from "@/components/ui";
 import { PurchaseReturnForm, type ReturnableBatch } from "./PurchaseReturnForm";
 
@@ -10,15 +10,12 @@ export default async function PurchaseReturnsPage({ searchParams }: { searchPara
   const ctx = await requireArea("/purchase");
   const sp = await searchParams;
   if (ctx.mode === "demo") return <div className="mx-auto max-w-6xl p-6"><PageHeader title="Returns to distributors" /><LiveOnly what="Expiry & breakage returns" /></div>;
-  const sb = await supabaseServer();
+  const api = await serverApi();
   const view = sp.view ?? "expiring";
-  let bq = sb.from("v_returnable_batches").select("*").eq("store_id", ctx.store.id).order("expiry").limit(500);
-  if (view === "expiring") bq = bq.lte("days_to_expiry", 90);
-  if (sp.dist && view !== "all") bq = bq.eq("last_distributor_id", sp.dist);
   const [{ data: dists }, { data: batches }, { data: notes }] = await Promise.all([
-    sb.from("distributors").select("id, name").eq("org_id", ctx.org.orgId).order("name"),
-    bq,
-    sb.from("purchase_returns").select("id, debit_note_no, return_date, reason, total_paise, distributors(name)").eq("store_id", ctx.store.id).order("created_at", { ascending: false }).limit(30),
+    api.get(`/v1/orgs/${ctx.org.orgId}/distributors`),
+    api.get(`/v1/stores/${ctx.store.id}/returnable-batches`, { view: view === "all" ? "all" : view === "expiring" ? "expiring" : "supplier", distributorId: sp.dist }),
+    api.get(`/v1/stores/${ctx.store.id}/purchase-returns`),
   ]);
   const rows: ReturnableBatch[] = (batches ?? []).map((b) => ({
     batchId: b.batch_id, productName: b.product_name, schedule: b.schedule, batchNo: b.batch_no, expiry: b.expiry, qtyOnHand: b.qty_on_hand,

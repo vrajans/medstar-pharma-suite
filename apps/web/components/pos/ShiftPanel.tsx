@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { formatINR, rupeesToPaise } from "@medstar/core";
-import { supabaseBrowser } from "@/lib/supabase";
+import { api } from "@/lib/api";
 import { deviceCode } from "@/lib/pos-db";
 import { escapeHtml, printHtml } from "@/lib/print";
 import type { StoreCtx } from "@/lib/types";
@@ -42,8 +42,8 @@ export function ShiftPanel({ store, orgName, isManager, refreshKey, onMessage }:
 
   const load = useCallback(async () => {
     if (!navigator.onLine) return;
-    const { data, error } = await supabaseBrowser()!.rpc("my_open_shift", { p_store: store.id });
-    if (!error) setShift((data as ShiftSummary | null) ?? null);
+    const { data, error } = await api.get(`/v1/stores/${store.id}/shifts/mine`);
+    if (!error) setShift((data as unknown as ShiftSummary | null) ?? null);
   }, [store.id]);
   useEffect(() => { void load(); }, [load, refreshKey]);
 
@@ -90,7 +90,7 @@ function OpenDialog({ store, onClose, onDone }: { store: StoreCtx; onClose: () =
         <button className="rounded border border-line px-3 py-1" onClick={onClose}>Cancel</button>
         <button className="rounded bg-brand-700 px-3 py-1 text-white" onClick={async () => {
           let paise: number; try { paise = rupeesToPaise(amt || "0"); } catch { setErr("Enter an amount"); return; }
-          const { data, error } = await supabaseBrowser()!.rpc("open_shift", { p_store: store.id, p_device: await deviceCode(), p_opening_paise: paise });
+          const { data, error } = await api.post(`/v1/stores/${store.id}/shifts`, { deviceCode: await deviceCode(), openingPaise: paise });
           if (error) setErr(error.message); else onDone(data.warning ? `${data.warning} (last count ${formatINR(Number(data.lastClosingPaise))})` : undefined);
         }}>Open shift</button>
       </div>
@@ -114,7 +114,7 @@ function MoveDialog({ shiftId, onClose, onDone }: { shiftId: string; onClose: ()
         <button className="rounded border border-line px-3 py-1" onClick={onClose}>Cancel</button>
         <button className="rounded bg-brand-700 px-3 py-1 text-white" onClick={async () => {
           let paise: number; try { paise = rupeesToPaise(amt); } catch { setErr("Enter an amount"); return; }
-          const { error } = await supabaseBrowser()!.rpc("record_cash_movement", { p_shift: shiftId, p_kind: kind, p_amount_paise: paise, p_note: note });
+          const { error } = await api.post(`/v1/shifts/${shiftId}/cash-movements`, { kind, amountPaise: paise, note });
           if (error) setErr(error.message); else onDone();
         }}>Save</button>
       </div>
@@ -148,9 +148,9 @@ function CloseDialog({ shiftId, onClose, onDone }: { shiftId: string; onClose: (
           setBusy(true); setErr(null);
           const denoms: Record<string, number> = Object.fromEntries(DENOMS.map((d) => [d, Math.max(0, Math.floor(Number(counts[d] || 0)))]).filter(([, n]) => (n as number) > 0));
           if (coinsPaise) denoms.coins_paise = coinsPaise;
-          const { data, error } = await supabaseBrowser()!.rpc("close_shift", { p_shift: shiftId, p_denoms: denoms, p_note: note || null });
+          const { data, error } = await api.post(`/v1/shifts/${shiftId}/close`, { denoms, note: note || null });
           setBusy(false);
-          if (error) setErr(error.message); else onDone(data as ShiftSummary);
+          if (error) setErr(error.message); else onDone(data as unknown as ShiftSummary);
         }}>Close shift & print Z report</button>
       </div>
     </Modal>

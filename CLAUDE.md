@@ -16,9 +16,9 @@ Route work: product questions → product-manager; anything touching drug law �
 1. Money = integer paise everywhere (bigint in DB). No floats.
 2. Tax/FEFO/schedule/numbering logic lives in packages/core and is mirrored in SQL posting functions; change both + tests together.
 3. Ledgers (stock_ledger, journal_*, schedule_register, sales_bill_lines, payments, audit_log) are append-only. Corrections = reversals.
-4. Every new table: org_id + RLS policy + isolation test in supabase/tests.
-5. Never put the Supabase service-role key in apps/.
+4. Every new table: org_id + RLS policy + isolation test in supabase/tests. Every new DB function: explicit grant to authenticated (functions are closed by default since 0009).
+5. Clients never touch the database: every read/write goes through apps/api, which runs each request as `authenticated` with the user's id (ADR-009). No database credentials or Supabase keys in apps/web or apps/storefront; new endpoints get a route in apps/api/src/routes and are exercised by the API route tests.
 6. GST rates are data (tax_rates), never constants in code.
 
 ## Commands
-pnpm install · pnpm --filter @medstar/core test · pnpm --filter @medstar/web dev · pnpm --filter @medstar/storefront dev · scripts/test-db.sh (needs PGHOST/PGPORT/PGUSER) · supabase start && supabase db reset
+pnpm install · pnpm --filter @medstar/core test · docker compose up -d db · pnpm db:migrate (MIGRATION_DATABASE_URL) · pnpm dev:api · pnpm dev:web (API_URL=http://localhost:8080) · scripts/test-db.sh and pnpm test:api (need PGHOST/PGPORT/PGUSER) · docker compose up --build (whole stack)

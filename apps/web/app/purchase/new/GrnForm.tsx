@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import {
   computePurchaseLine, computePurchaseTotals, expiryFromMonthYear, formatINR, invoiceMismatch, rupeesToPaise, type PurchaseLineResult,
 } from "@medstar/core";
-import { supabaseBrowser } from "@/lib/supabase";
+import { api } from "@/lib/api";
 import type { PosProduct } from "@/lib/catalogue";
 import { ProductPicker } from "@/components/ProductPicker";
 import { ScheduleBadge } from "@/components/ScheduleBadge";
@@ -61,7 +61,7 @@ export function GrnForm({ storeId, storeState, scheme, distributors }: {
 
   const post = async () => {
     setBusy(true); setResult(null);
-    const { data, error } = await supabaseBrowser()!.rpc("post_purchase", { p: {
+    const { data, error } = await api.post("/v1/purchases", { p: {
       idempotencyKey: key, storeId, distributorId: distId, supplierInvoiceNo: invNo.trim(), supplierInvoiceDate: invDate,
       lines: computed.map((c) => ({
         productId: c.line.product.id, batchNo: c.line.batchNo.trim().toUpperCase(), expiry: c.expiryIso,

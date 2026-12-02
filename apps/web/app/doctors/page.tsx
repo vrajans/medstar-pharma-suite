@@ -1,5 +1,5 @@
 import { requireArea } from "@/lib/context";
-import { supabaseServer } from "@/lib/supabase-server";
+import { serverApi } from "@/lib/api-server";
 import { ButtonLink, LiveOnly, PageHeader, thCls } from "@/components/ui";
 import { DoctorForm } from "./DoctorForm";
 
@@ -9,10 +9,8 @@ export default async function DoctorsPage({ searchParams }: { searchParams: Prom
   const ctx = await requireArea("/customers");
   const sp = await searchParams;
   if (ctx.mode === "demo") return <div className="mx-auto max-w-5xl p-6"><PageHeader title="Doctors" /><LiveOnly what="The doctor master" /></div>;
-  const sb = await supabaseServer();
-  let q = sb.from("doctors").select("id, name, qualification, council, reg_no, address, phone").eq("org_id", ctx.org.orgId).order("name").limit(300);
-  if (sp.q) { const s = sp.q.replace(/[%,()]/g, ""); q = q.or(`name.ilike.%${s}%,reg_no.ilike.%${s}%`); }
-  const { data } = await q;
+  const api = await serverApi();
+  const { data } = await api.get(`/v1/orgs/${ctx.org.orgId}/doctors`, { q: sp.q });
   return (
     <div className="mx-auto max-w-5xl space-y-4 p-6">
       <PageHeader title="Doctors" sub="Used to fill prescriber details on prescription bills and the H1 / X / NDPS registers"><ButtonLink href="/customers">Customers</ButtonLink></PageHeader>

@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatDateIN, formatINR } from "@medstar/core";
-import { supabaseBrowser } from "@/lib/supabase";
+import { api } from "@/lib/api";
 import { escapeHtml as e, printHtml } from "@/lib/print";
 import { inputCls } from "@/components/ui";
 import { ScheduleBadge } from "@/components/ScheduleBadge";
@@ -59,7 +59,7 @@ export function NewTransfer({ fromStore, branches, batches, orgName }: { fromSto
       const bad = lines.find((l) => qtyOf(l) <= 0 || qtyOf(l) > l.batch.qty);
       if (!lines.length || bad) { setMsg({ ok: false, text: bad ? `Check the quantity for ${bad.batch.productName}` : "Add at least one item" }); return; }
       setBusy(true);
-      const { data, error } = await supabaseBrowser()!.rpc("post_stock_transfer", { p: {
+      const { data, error } = await api.post("/v1/stock-transfers", { p: {
         idempotencyKey: key, fromStoreId: fromStore.id, toStoreId: to, note: note || null,
         lines: lines.map((l) => ({ batchId: l.batch.id, qtyBase: qtyOf(l) })),
       } });
@@ -119,7 +119,7 @@ export function ReceiveTransfer({ id, lines }: { id: string; lines: Array<{ id: 
   return (
     <form className="mt-2 space-y-2 text-sm" onSubmit={async (ev) => {
       ev.preventDefault(); setErr(null);
-      const { error } = await supabaseBrowser()!.rpc("receive_stock_transfer", { p_transfer: id, p_lines: lines.map((l) => ({ lineId: l.id, receivedQty: rq[l.id] ?? l.qty })), p_note: note || null });
+      const { error } = await api.post(`/v1/stock-transfers/${id}/receive`, { lines: lines.map((l) => ({ lineId: l.id, receivedQty: rq[l.id] ?? l.qty })), note: note || null });
       if (error) setErr(error.message); else router.refresh();
     }}>
       <table className="w-full"><tbody>{lines.map((l) => (
@@ -142,7 +142,7 @@ export function CancelTransfer({ id }: { id: string }) {
   return (
     <form className="flex flex-wrap gap-1" onSubmit={async (ev) => {
       ev.preventDefault();
-      const { error } = await supabaseBrowser()!.rpc("cancel_stock_transfer", { p_transfer: id, p_reason: reason });
+      const { error } = await api.post(`/v1/stock-transfers/${id}/cancel`, { reason });
       if (error) setErr(error.message); else router.refresh();
     }}>
       <input required minLength={5} value={reason} onChange={(ev) => setReason(ev.target.value)} placeholder="Reason" className="rounded border border-line px-1 text-xs" />

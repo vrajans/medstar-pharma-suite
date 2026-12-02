@@ -7,7 +7,7 @@ DB=medstar_test_$$
 createdb "$DB"
 trap 'dropdb --if-exists "$DB"' EXIT
 run() { psql -v ON_ERROR_STOP=1 -q -d "$DB" -f "$1"; }
-run supabase/tests/00_supabase_shim.sql
+run db/bootstrap/plain-postgres.sql
 for f in supabase/migrations/*.sql; do run "$f"; done
 run supabase/seed.sql
 for t in supabase/tests/[1-9]*.sql; do run "$t"; done

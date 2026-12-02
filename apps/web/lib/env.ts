@@ -1,6 +1,15 @@
+import "server-only";
+
 /**
- * Supabase connection for the browser, the server and the proxy. Values are inlined at build time.
- * The publishable key (sb_publishable_…) is the new name for the anon key; either works. Never put the secret / service-role key here.
+ * Where the MedStar API runs, read at runtime (not baked into the build), so one build deploys anywhere.
+ * Examples: http://localhost:8080 (dev), http://api:8080 (Docker), https://medstar-api-xxxx.a.run.app (Cloud Run).
  */
-export const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
-export const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+export const API_URL = process.env.API_URL || process.env.MEDSTAR_API_URL || "";
+
+/** Sample data without a server. Never in production unless MEDSTAR_DEMO=true — a real shop must not silently fall back to demo data. */
+export const DEMO_MODE = !API_URL && (process.env.NODE_ENV !== "production" || process.env.MEDSTAR_DEMO === "true");
+
+export function requireApiUrl(): string {
+  if (!API_URL) throw new Error("API_URL is not set: point the web app at the MedStar API (for example http://api:8080).");
+  return API_URL.replace(/\/$/, "");
+}

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { isValidGstin } from "@medstar/core";
-import { supabaseBrowser } from "@/lib/supabase";
+import { api } from "@/lib/api";
 import { selectStore } from "@/lib/actions";
 import { GST_STATES, PAN_RE, PINCODE_RE } from "@/lib/india";
 
@@ -33,7 +33,7 @@ export function OnboardingForm() {
     const v = validate();
     if (v) { setErr(v); return; }
     setBusy(true); setErr(null);
-    const { data, error } = await supabaseBrowser()!.rpc("create_organization", {
+    const { data, error } = await api.post("/v1/orgs", {
       p: {
         legalName: f.legalName, tradeName: f.tradeName || f.legalName, pan: f.pan || null,
         store: { code: f.code, name: f.storeName || f.tradeName || f.legalName, gstScheme: f.gstScheme, gstin: f.gstin || null,

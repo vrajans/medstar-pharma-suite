@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { SCHEDULE_INFO, type DrugSchedule } from "@medstar/core";
-import { supabaseBrowser } from "@/lib/supabase";
+import { api } from "@/lib/api";
 import { inputCls } from "@/components/ui";
 
 export interface ProductFormValue {
@@ -32,26 +32,22 @@ export function ProductForm({ orgId, initial, canEdit }: { orgId: string; initia
     e.preventDefault();
     if (!/^[0-9]{4,8}$/.test(f.hsn)) { setMsg({ kind: "err", text: "HSN must be 4–8 digits" }); return; }
     if (f.gst_rate_override !== "" && !(Number(f.gst_rate_override) >= 0 && Number(f.gst_rate_override) <= 40)) { setMsg({ kind: "err", text: "GST override must be 0–40" }); return; }
-    const sb = supabaseBrowser()!;
+
     setBusy(true); setMsg(null);
     const row = {
-      org_id: orgId, name: f.name.trim(), manufacturer: f.manufacturer.trim() || null, composition: f.composition.trim() || null,
+      name: f.name.trim(), manufacturer: f.manufacturer.trim() || null, composition: f.composition.trim() || null,
       dosage_form: f.dosage_form || null, category: f.category, hsn: f.hsn, schedule: f.schedule, rx_required: f.rx_required,
       habit_forming: f.habit_forming, cold_chain: f.cold_chain, pack_label: f.pack_label, base_unit_label: f.base_unit_label,
       units_per_pack: Number(f.units_per_pack), allow_loose: f.allow_loose, reorder_level: Number(f.reorder_level), rack: f.rack || null,
       gst_rate_override: f.gst_rate_override === "" ? null : Number(f.gst_rate_override), listed_online: f.listed_online, is_active: f.is_active,
-      blocked_reason: f.blocked_reason.trim() || null, updated_at: new Date().toISOString(),
+      blocked_reason: f.blocked_reason.trim() || null,
     };
-    const res = f.id ? await sb.from("products").update(row).eq("id", f.id).select("id").single() : await sb.from("products").insert(row).select("id").single();
+    const res = f.id
+      ? await api.patch<{ id: string }>(`/v1/products/${f.id}`, { product: row, barcodes: f.barcodes })
+      : await api.post<{ id: string }>(`/v1/orgs/${orgId}/products`, { product: row, barcodes: f.barcodes });
     setBusy(false);
-    if (res.error) { setMsg({ kind: "err", text: res.error.message }); return; }
-    const id = res.data.id as string;
-    // barcodes: add new, remove deleted
-    const before = new Set(initial.barcodes), after = new Set(f.barcodes);
-    const add = [...after].filter((b) => !before.has(b)).map((barcode) => ({ org_id: orgId, product_id: id, barcode }));
-    const del = [...before].filter((b) => !after.has(b));
-    if (add.length) { const r = await sb.from("product_barcodes").insert(add); if (r.error) { setMsg({ kind: "err", text: `Saved, but barcode: ${r.error.message}` }); return; } }
-    if (del.length) await sb.from("product_barcodes").delete().eq("product_id", id).in("barcode", del);
+    if (res.error) { setMsg({ kind: "err", text: res.error.code === "23505" ? `A barcode is already used by another product (${res.error.message})` : res.error.message }); return; }
+    const id = res.data.id;
     setMsg({ kind: "ok", text: "Saved" });
     if (!f.id) router.replace(`/products/${id}`);
     router.refresh();
