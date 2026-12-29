@@ -2,7 +2,7 @@ import { requireArea } from "@/lib/context";
 import { serverApi } from "@/lib/api-server";
 import { ROLE_LABEL, type Role } from "@/lib/types";
 import { formatDateIN } from "@medstar/core";
-import { AddStoreForm, InviteForm, LicenceForm, MemberToggle, PharmacistForm } from "./forms";
+import { AddStoreForm, InviteForm, LicenceForm, MemberToggle, PharmacistForm, PinResetButton } from "./forms";
 
 export const metadata = { title: "Settings · MedStar" };
 
@@ -75,10 +75,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       <section className="rounded-lg border border-line bg-surface p-4">
         <h2 className="mb-2 font-semibold">Registered pharmacists</h2>
         <table className="mb-3 w-full text-sm">
-          <thead className="text-left text-xs uppercase text-muted"><tr><th>Name</th><th>Council</th><th>Reg. no.</th><th>Valid to</th></tr></thead>
+          <thead className="text-left text-xs uppercase text-muted"><tr><th>Name</th><th>Council</th><th>Reg. no.</th><th>Valid to</th><th>Approval PIN</th></tr></thead>
           <tbody>{pharmacists.map((p) => (
-            <tr key={p.id} className="border-t border-line"><td className="py-1">{p.name}</td><td>{p.council}</td><td className="font-mono">{p.reg_no}</td><td>{p.reg_valid_to ? formatDateIN(p.reg_valid_to) : "—"}</td></tr>))}
-          {!pharmacists.length && <tr><td colSpan={4} className="py-2 text-muted">No pharmacists yet — prescription medicines can't be billed until one is added.</td></tr>}</tbody>
+            <tr key={p.id} className="border-t border-line"><td className="py-1">{p.name}</td><td>{p.council}</td><td className="font-mono">{p.reg_no}</td><td>{p.reg_valid_to ? formatDateIN(p.reg_valid_to) : "—"}</td>
+              <td><PinResetButton pharmacistId={p.id} name={p.name} isAdmin={org.role === "owner" || org.role === "admin"} disabled={ctx.mode === "demo"} /></td></tr>))}
+          {!pharmacists.length && <tr><td colSpan={5} className="py-2 text-muted">No pharmacists yet — prescription medicines can't be billed until one is added.</td></tr>}</tbody>
         </table>
         <PharmacistForm orgId={org.orgId} disabled={ctx.mode === "demo"} />
       </section>

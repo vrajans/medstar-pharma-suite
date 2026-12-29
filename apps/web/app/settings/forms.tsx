@@ -179,3 +179,32 @@ export function AddStoreForm({ orgId, defaults, existingCodes, disabled }: { org
     </form>
   );
 }
+
+/** Owner/admin: set a new approval PIN for a pharmacist who forgot theirs (also ends a 15-minute lockout). Others need the current PIN. */
+export function PinResetButton({ pharmacistId, name, isAdmin, disabled }: { pharmacistId: string; name: string; isAdmin: boolean; disabled?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ current: "", pin: "", pin2: "" });
+  const { busy, run, note } = useSubmit();
+  const digits = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value.replace(/\D/g, "").slice(0, 6) });
+  if (!open) return <button type="button" disabled={disabled} className="text-xs text-brand-700 underline disabled:opacity-40" onClick={() => setOpen(true)}>{isAdmin ? "Reset PIN" : "Change PIN"}</button>;
+  return (
+    <form className="mt-1 flex flex-wrap items-end gap-2 text-xs" onSubmit={(e) => {
+      e.preventDefault();
+      void run(async () => {
+        if (!/^\d{4,6}$/.test(f.pin)) throw new Error("PIN must be 4–6 digits");
+        if (f.pin !== f.pin2) throw new Error("PINs do not match");
+        const { error } = await api.post(`/v1/pharmacists/${pharmacistId}/pin`, { newPin: f.pin, ...(isAdmin ? {} : { currentPin: f.current }) });
+        if (error) throw error;
+        setF({ current: "", pin: "", pin2: "" });
+        return `New PIN set for ${name}. Hand it over in person; it is not shown again.`;
+      });
+    }}>
+      {!isAdmin && <label>Current PIN<input required type="password" inputMode="numeric" autoComplete="off" className="mt-0.5 block w-20 rounded border border-line px-1 py-0.5" value={f.current} onChange={digits("current")} /></label>}
+      <label>New PIN<input required type="password" inputMode="numeric" autoComplete="new-password" className="mt-0.5 block w-20 rounded border border-line px-1 py-0.5" value={f.pin} onChange={digits("pin")} /></label>
+      <label>Confirm<input required type="password" inputMode="numeric" autoComplete="new-password" className="mt-0.5 block w-20 rounded border border-line px-1 py-0.5" value={f.pin2} onChange={digits("pin2")} /></label>
+      <button disabled={busy} className="rounded bg-brand-700 px-2 py-1 text-white disabled:opacity-50">{busy ? "Saving…" : "Save"}</button>
+      <button type="button" className="rounded border border-line px-2 py-1" onClick={() => setOpen(false)}>Cancel</button>
+      {note}
+    </form>
+  );
+}

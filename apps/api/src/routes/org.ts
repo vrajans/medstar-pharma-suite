@@ -79,6 +79,16 @@ export function orgRoutes(reg: Registry) {
   });
 
   reg.db({
+    id: "pharmacists.pin", method: "POST", path: "/v1/pharmacists/:id/pin", tag: T, auth: "user",
+    summary: "Set a pharmacist's approval PIN. Owner/admin may reset without the current PIN (also ends a lockout); anyone else must give the current PIN. Audited.",
+    input: z.object({ id, currentPin: z.string().regex(/^\d{4,6}$/).optional(), newPin: z.string().regex(/^\d{4,6}$/, "PIN must be 4–6 digits") }),
+    handler: async ({ input, q }) => {
+      await q.rpc("set_pharmacist_pin", { p_pharmacist: input.id, p_old_pin: input.currentPin ?? null, p_new_pin: input.newPin });
+      return { ok: true };
+    },
+  });
+
+  reg.db({
     id: "licences.list", method: "GET", path: "/v1/orgs/:orgId/licences", tag: T, auth: "user",
     summary: "Drug and other licences. storeId and kind (prefix, e.g. 'Form 2') filter the list.",
     input: z.object({ orgId: id, storeId: id.optional(), kind: z.string().max(40).optional() }),

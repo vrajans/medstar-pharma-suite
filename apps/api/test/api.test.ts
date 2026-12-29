@@ -246,6 +246,15 @@ describe("tenant isolation through the API", () => {
 });
 
 describe("Sprint 7.1 counter features", () => {
+  it("lets the owner reset a forgotten pharmacist PIN", async () => {
+    const ph = await owner.post(`/v1/orgs/${orgId}/pharmacists`, { name: "PIN Reset Test", council: "TNPC", regNo: "TN-RST-1", pin: "1111" });
+    expect(ph.status, JSON.stringify(ph.body)).toBe(200);
+    expect((await owner.post(`/v1/pharmacists/${ph.body.id}/pin`, { newPin: "12" })).status).toBe(400);
+    const r = await owner.post(`/v1/pharmacists/${ph.body.id}/pin`, { newPin: "2468" });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect((await other.post(`/v1/pharmacists/${ph.body.id}/pin`, { newPin: "1357" })).status).toBe(403);
+  });
+
   it("saves the dose with the bill and lists the refill when it falls due (consent shown)", async () => {
     const c = await owner.post(`/v1/orgs/${orgId}/customers`, { name: "Kavitha", phone: "9840022222", refillConsent: true });
     expect(c.status, JSON.stringify(c.body)).toBe(200);
